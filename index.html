@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Raman">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#10202a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>RamanAnalyzer</title>
+<style>
+/* VOICE: a bench instrument — calm, exact, nothing decorative; numbers first.
+   IDEA: the spectrometer's own readout: a dark trace panel with the sample and the reference trace.
+   PICTURE: the live spectrum chart, pinned at the top while you work through matches below.
+   COLOUR and TYPE: deep slate panel #10202a, sample trace blue, reference trace laser-red, white work surface; system UI type, tabular numbers.
+   LAYOUT: one column on a phone: chart, action buttons, tabs (Matches, Peaks, Settings, Files); two columns on wide screens. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f6f7,#0b1419);--card:light-dark(#ffffff,#13222b);--ink:light-dark(#14202a,#e6edf1);--mute:light-dark(#5b6b76,#93a5b0);
+ --line:light-dark(#dde3e7,#24363f);--panel:#10202a;--panelInk:#dbe6ec;--grid:#253944;
+ --sample:#4c9bff;--ref:#ff5a3c;--acc:light-dark(#0d6e7d,#3fb6c7);--accInk:light-dark(#fff,#04181c);--warn:#c23b22}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;
+ padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.num{font-variant-numeric:tabular-nums}
+header{background:var(--panel);color:var(--panelInk);padding:calc(env(safe-area-inset-top) + 10px) 14px 8px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.01em}
+header .file{font-size:13px;color:#9fb4bf;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 120px}
+.chip{font-size:12px;padding:2px 8px;border-radius:99px;background:#1d3340;color:#b9cdd6;white-space:nowrap}
+.chip.ok{background:#14453f;color:#9fe6d6}
+.wrap{display:grid;gap:0}
+.chartbox{position:sticky;top:0;z-index:5;background:var(--panel);color:var(--panelInk);padding:0 8px 8px}
+.fig{position:relative;height:clamp(200px,32vh,420px)}
+.list:empty{display:none}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.empty[hidden]{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#8aa0ab;font-size:14px;padding:20px;pointer-events:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;padding:4px 4px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend i{width:16px;height:3px;border-radius:2px;flex:none}
+.readout{font-size:12.5px;color:#a9bcc6;min-height:19px;padding:2px 4px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.readout button{margin-left:auto}
+.actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 10px 4px}
+button,.btn{font:inherit;font-size:14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.42;cursor:default}
+.actions button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:1.15;padding:6px 2px}
+.actions svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.actions .primary,.primary{background:var(--acc);color:var(--accInk);border-color:transparent;font-weight:600}
+.small{min-height:34px;font-size:13px;padding:4px 10px;border-radius:8px;background:#1d3340;color:#dbe6ec;border-color:#2e4855}
+.winbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 10px 2px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.winbar .wl{font-weight:600;font-size:14px;flex:1 0 100%}
+.winbar .wl small{font-weight:400;color:var(--mute);margin-left:6px}
+.winbar.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.winbar label{flex:0 0 92px}.winbar input{text-align:right}
+.winbar button{min-height:40px;font-size:13.5px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;color:var(--mute);font-weight:600;padding:8px 12px;flex:none}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.panel{padding:12px 12px 40px}
+.panel[hidden]{display:none}
+h2{font-size:15px;margin:18px 0 8px;color:var(--mute);font-weight:600}
+h2:first-child{margin-top:4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.field{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:0}
+.field small{display:block;color:var(--mute);font-size:12.5px}
+input[type=number],input[type=text]{font:inherit;font-size:16px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--acc);justify-self:end}
+.stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
+.stepper button{padding:0}
+.stepper output{display:grid;place-items:center;font-weight:600}
+.list{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.list button{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:44px;padding:8px 12px;background:none;content-visibility:auto;contain-intrinsic-size:auto 46px}
+.list button:last-child{border-bottom:0}
+.list button[aria-current=true]{background:light-dark(#e3f2f4,#173a42)}
+.list .score{font-weight:700;text-align:right}
+.list .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .nm small{color:var(--mute);margin-left:6px}
+.info dt{font-size:12.5px;color:var(--mute);margin-top:6px}.info dd{margin:0;overflow-wrap:anywhere}
+.out{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14.5px}
+.out p{margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--mute);font-weight:600;font-size:12.5px}
+.muted{color:var(--mute);font-size:13.5px}
+.status{font-size:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dlg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:20px;z-index:50}
+.dlg[hidden]{display:none}
+.dlg .card{max-width:440px;width:100%;box-shadow:0 20px 60px #0007}
+.dlg .msg{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px;max-height:60vh;overflow:auto}
+.busy{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--panel);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:60;box-shadow:0 8px 30px #0006}
+.busy[hidden]{display:none}
+@media(min-width:900px){
+ .wrap{grid-template-columns:minmax(0,1.6fr) minmax(360px,1fr);align-items:start}
+ .left{position:sticky;top:0}
+ .chartbox{position:static}
+ .fig{height:min(62vh,560px)}
+ .right{max-height:100vh;overflow:auto}
+}
+@media(max-width:380px){.actions button{font-size:11.5px}.field{grid-template-columns:minmax(0,1fr) 112px}}
+@media(prefers-reduced-motion:no-preference){.busy{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<header>
+ <h1>RamanAnalyzer</h1>
+ <span class="file" id="fileName">No spectrum open</span>
+ <span class="chip" id="dbChip">No database</span>
+</header>
+<div class="wrap">
+ <div class="left">
+  <section class="chartbox" aria-label="Spectrum chart">
+   <div class="fig" id="fig"><canvas id="cv" aria-label="Spectrum: Raman shift in inverse centimeters"></canvas>
+    <div class="empty" id="emptyChart">Open a spectrum (CSV, TXT, FSV, RRUFF or SPC) to begin.</div></div>
+   <div class="legend" id="legend"></div>
+   <div class="readout num" id="readout"><span id="readoutText">Touch the chart to read values. Pinch to zoom.</span>
+    <button class="small" id="resetZoom" hidden>Reset zoom</button></div>
+  </section>
+  <nav class="actions" aria-label="Actions">
+   <button class="primary" id="btnOpen"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Open</button>
+   <button id="btnBg" disabled><svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-9 6-9s2 6 4 6 2-8 4-8 3 9 4 11"/><path d="M3 20h18"/></svg>Background</button>
+   <button id="btnMatch" disabled><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Match</button>
+   <button id="btnImg" disabled><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>Save graph</button>
+  </nav>
+  <section class="winbar" aria-label="Match window">
+   <span class="wl">Match window <small id="winState">full range</small></span>
+   <label><span class="sr">Window minimum</span><input type="number" id="minWin" inputmode="numeric" min="100" max="1999" value="100"></label>
+   <span aria-hidden="true">–</span>
+   <label><span class="sr">Window maximum</span><input type="number" id="maxWin" inputmode="numeric" min="101" max="2000" value="2000"></label>
+   <span class="muted">cm⁻¹</span>
+   <button id="winZoom" hidden>Use zoomed range</button>
+   <button id="winFull" hidden>Full range</button>
+  </section>
+  <input type="file" id="fileInput" hidden>
+  <input type="file" id="goldenInput" hidden>
+  <input type="file" id="crystalInput" hidden>
+ </div>
+ <div class="right">
+  <div class="tabs" role="tablist">
+   <button role="tab" aria-selected="true" data-tab="matches">Matches</button>
+   <button role="tab" aria-selected="false" data-tab="peaks">Peaks</button>
+   <button role="tab" aria-selected="false" data-tab="settings">Settings</button>
+   <button role="tab" aria-selected="false" data-tab="files">Files</button>
+  </div>
+
+  <section class="panel" id="tab-matches">
+   <div id="mineralInfo" class="card info" hidden>
+    <strong id="mineralName"></strong>
+    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
+   </div>
+   <div class="row" style="justify-content:space-between;margin:12px 0 8px">
+    <span class="muted" id="matchCount">No matches yet.</span>
+    <button id="btnResort" disabled>ReSort</button>
+   </div>
+   <div class="list num" id="matchList"></div>
+   <p class="muted" id="matchHelp">Open a spectrum, tap <b>Background</b>, then <b>Match</b>. The database (Raman.golden) is loaded once on the Files tab and kept on this phone.</p>
+  </section>
+
+  <section class="panel" id="tab-settings" hidden>
+   <h2>Match window</h2>
+   <div class="card">
+    <label class="field"><span>Renormalize sample spectrum inside window</span><input type="checkbox" id="renorm" checked></label>
+   </div>
+   <h2>Processing</h2>
+   <div class="card">
+    <label class="field"><span>Auto despike <small>SPC files, when opened</small></span><input type="checkbox" id="despike" checked></label>
+    <label class="field"><span>Moving window half size <small>background removal, 5–300</small></span><input type="number" id="halfW" inputmode="numeric" min="5" max="300" value="20"></label>
+    <div class="field"><span>Move sample spectrum <small>cm⁻¹, −10 to 10</small></span>
+     <div class="stepper"><button id="shiftDown" aria-label="Move left">−</button><output id="shiftVal" class="num">0</output><button id="shiftUp" aria-label="Move right">+</button></div></div>
+   </div>
+   <h2>Specimen</h2>
+   <div class="card">
+    <label class="field" style="grid-template-columns:minmax(0,1fr)"><span>Specimen name <small>replaces the sample's name on the chart</small></span><input type="text" id="specimen" autocomplete="off"></label>
+   </div>
+  </section>
+
+  <section class="panel" id="tab-peaks" hidden>
+   <h2>Peaks found by Background</h2>
+   <div class="card" id="peaksBox"><span class="muted">Run Background to list the peaks.</span></div>
+  </section>
+
+  <section class="panel" id="tab-files" hidden>
+   <h2>Mineral database</h2>
+   <div class="card">
+    <p class="status" id="dbStatus">Raman.golden not loaded.</p>
+    <p class="status" id="ciStatus">CrystalInfo.dat not loaded.</p>
+    <div class="grid2"><button class="primary" id="btnGolden">Load golden file</button><button id="btnCrystal">Load CrystalInfo.dat</button></div>
+    <p class="muted" style="margin:10px 0 0">Copy newRaman.golden (or Raman.golden plus CrystalInfo.dat) from the PC to iCloud Drive (or the phone), then pick them here. They are kept on this phone, so this is needed only once.</p>
+   </div>
+   <h2>Calibration <span class="muted">(applied to SPC files when opened)</span></h2>
+   <div class="card">
+    <label class="field"><span>Quartz peak <small>calibrate.txt</small></span><input type="number" id="calQ" step="any" inputmode="decimal"></label>
+    <label class="field"><span>Diamond peak <small>calibrate2.txt</small></span><input type="number" id="calD" step="any" inputmode="decimal"></label>
+    <p class="muted num" id="calMC" style="margin:8px 0"></p>
+    <div class="grid2"><button id="btnQuartz" disabled>Quartz calibration</button><button id="btnDiamond" disabled>Diamond calibration</button></div>
+    <button id="btnVanilla" style="width:100%;margin-top:8px">Reset calibration to vanilla</button>
+    <p class="muted" style="margin:10px 0 0">Quartz and Diamond calibration store the peak of the open quartz or diamond spectrum. The new calibration applies to the next spectrum you open.</p>
+   </div>
+   <h2>Save files from this spectrum</h2>
+   <div class="card"><div class="grid2" id="exports"><span class="muted">Nothing to save yet.</span></div></div>
+   <p class="muted">Copyright 2017/2018 Angry Turtle Gems (www.angry-turtle.com). Provided "as is", without warranty of any kind.</p>
+  </section>
+ </div>
+</div>
+
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+ <div class="card"><h2 id="dlgTitle" style="margin-top:0">RamanAnalyzer</h2><p class="msg" id="dlgMsg"></p>
+  <div class="row" style="justify-content:flex-end" id="dlgBtns"></div></div>
+</div>
+<div class="busy" id="busy" hidden></div>
+
+<script>
+// RamanAnalyzer analysis engine: a JavaScript port of the everyday-use parts of Form1.cs.
+// Numbers are kept as 32-bit floats (Math.fround / Float32Array) like the C# `float` code,
+// so results agree with the PC version to the digits it displays.
+const RamanCore = (() => {
+  const f = Math.fround;
+  const LOWER = 100, HIGHER = 2000, N = HIGHER - LOWER + 1, STRIDE = HIGHER - LOWER + 2; // 1901 points, 1902 lines per golden block
+
+  // ---------- number formatting like .NET ----------
+  function fstr(v) { // float.ToString() in .NET Core (shortest round-trip, invariant culture)
+    if (Number.isNaN(v)) return 'NaN';
+    if (!Number.isFinite(v)) return v > 0 ? 'Infinity' : '-Infinity';
+    if (v === 0) return '0';
+    let p = 1;
+    while (p < 9 && f(Number(v.toPrecision(p))) !== v) p++;
+    const [m, e] = Math.abs(v).toExponential(p - 1).split('e');
+    const digits = m.replace('.', '').replace(/0+$/, '') || '0';
+    const x = Number(e), sign = v < 0 ? '-' : '';
+    if (x < -4 || x >= 15) {
+      const mant = digits.length > 1 ? digits[0] + '.' + digits.slice(1) : digits;
+      return sign + mant + 'E' + (x < 0 ? '-' : '+') + String(Math.abs(x)).padStart(2, '0');
+    }
+    if (x >= 0) {
+      if (digits.length <= x + 1) return sign + digits + '0'.repeat(x + 1 - digits.length);
+      return sign + digits.slice(0, x + 1) + '.' + digits.slice(x + 1);
+    }
+    return sign + '0.' + '0'.repeat(-x - 1) + digits;
+  }
+  function nfmt(v, d) { // ToString("n2") / ("N1")
+    if (Number.isNaN(v)) return 'NaN';
+    if (!Number.isFinite(v)) return v > 0 ? 'Infinity' : '-Infinity';
+    return v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  // ---------- calibration (calibrate.txt = quartz, calibrate2.txt = diamond) ----------
+  function calibrationFrom(quartz, diamond) {
+    const cal = f(quartz), cal2 = f(diamond);
+    const M = f(866 / f(cal2 - cal));
+    const C = f(467 - f(M * cal));
+    return { quartz: cal, diamond: cal2, M, C };
+  }
+
+  // ---------- Raman.golden / CrystalInfo.dat ----------
+  // Parses the golden file straight from bytes (it is ~10 million lines; splitting it into strings
+  // would exhaust an iPhone's memory). Layout matches GoldenAmp[i, k]: k = 0 is the name line (stays 0).
+  function parseGolden(bytes) {
+    let s0 = (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) ? 3 : 0;
+    if (bytes[s0] === 78 && bytes[s0 + 1] === 65 && bytes[s0 + 2] === 77 && bytes[s0 + 3] === 69 && bytes[s0 + 4] === 35) return parseGoldenNamed(bytes, s0); // "NAME#"
+
+    // count lines like File.ReadAllLines: \r\n, \n or \r end a line; a final terminator adds no empty line
+    let nLines = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 10 || b === 13) { nLines++; if (b === 13 && bytes[i + 1] === 10) i++; }
+    }
+    const last = bytes[bytes.length - 1];
+    if (bytes.length && last !== 10 && last !== 13) nLines++;
+    const num = Math.floor(nLines / STRIDE);
+    if (num < 1) throw new Error('This does not look like a Raman.golden file (each mineral needs ' + STRIDE + ' lines).');
+    const amps = new Float32Array((num + 1) * STRIDE); // one spare row of zeros, like numGoldenMinerals = NUM + 1
+    const names = new Array(num);
+    const dec = new TextDecoder('utf-8');
+    let line = 0, pos = 0;
+    const total = STRIDE;
+    while (pos <= bytes.length && line < nLines) {
+      let end = pos;
+      while (end < bytes.length && bytes[end] !== 10 && bytes[end] !== 13) end++;
+      const block = Math.floor(line / total), k = line % total;
+      if (block < num) {
+        if (k === 0) names[block] = dec.decode(bytes.subarray(pos, end));
+        else amps[block * STRIDE + k] = parseNum(bytes, pos, end, line);
+      }
+      line++;
+      pos = end + (bytes[end] === 13 && bytes[end + 1] === 10 ? 2 : 1);
+    }
+    return { num, names, amps };
+  }
+  // Newer layout (newRaman.golden): "NAME#  id <tab> laser  Mineral", then LOCALITY=, CHEMISTRY=, optional RI and COLORS
+  // lines, then 1901 amplitudes. Amplitudes go to k = 1..1901 exactly as in the older Raman.golden layout.
+  function parseGoldenNamed(bytes, s0) {
+    const isName = p => bytes[p] === 78 && bytes[p + 1] === 65 && bytes[p + 2] === 77 && bytes[p + 3] === 69 && bytes[p + 4] === 35;
+    let num = 0;
+    for (let p = s0; p < bytes.length; p++) { if ((p === s0 || bytes[p - 1] === 10 || bytes[p - 1] === 13) && isName(p)) num++; }
+    const amps = new Float32Array((num + 1) * STRIDE), names = new Array(num), place = new Array(num).fill(''), chemistry = new Array(num).fill(''), extra = new Array(num).fill('');
+    const dec = new TextDecoder('utf-8');
+    let blk = -1, k = 0, pos = s0, line = 0;
+    while (pos < bytes.length) {
+      let end = pos;
+      while (end < bytes.length && bytes[end] !== 10 && bytes[end] !== 13) end++;
+      if (isName(pos)) {
+        blk++; k = 0;
+        const t = dec.decode(bytes.subarray(pos + 5, end)).trim().split(/\s+/);
+        const id = t[0] || '', laser = t[1] || '', mineral = t.slice(2).join(' ') || id;
+        names[blk] = mineral + '\t' + id + '  ' + laser;
+      } else if (blk >= 0 && end > pos) {
+        let q = pos; while (q < end && (bytes[q] === 32 || bytes[q] === 9)) q++;
+        const ch = bytes[q];
+        if ((ch >= 48 && ch <= 57) || ch === 45 || ch === 43 || ch === 46) {
+          if (k < N) { amps[blk * STRIDE + 1 + k] = parseNum(bytes, pos, end, line); }
+          k++;
+        } else {
+          const txt = dec.decode(bytes.subarray(pos, end)).trim();
+          if (/^LOCALITY=/.test(txt)) place[blk] = txt.slice(9);
+          else if (/^CHEMISTRY=/.test(txt)) chemistry[blk] = txt.slice(10);
+          else if (txt) extra[blk] += (extra[blk] ? '\n' : '') + txt;
+        }
+      }
+      line++;
+      pos = end + (bytes[end] === 13 && bytes[end + 1] === 10 ? 2 : 1);
+    }
+    if (num < 1) throw new Error('No minerals found in this golden file.');
+    return { num, names, amps, crystal: { place, chemistry, extra, lineCount: num, embedded: true } };
+  }
+  function parseNum(b, s, e, line) {
+    while (s < e && (b[s] === 32 || b[s] === 9)) s++;
+    while (e > s && (b[e - 1] === 32 || b[e - 1] === 9)) e--;
+    let neg = false, mant = 0, nd = 0, exp10 = 0, seenDot = false, any = false, i = s;
+    if (b[i] === 45) { neg = true; i++; } else if (b[i] === 43) i++;
+    for (; i < e; i++) {
+      const c = b[i];
+      if (c >= 48 && c <= 57) {
+        any = true;
+        if (nd < 17) { mant = mant * 10 + (c - 48); if (mant) nd++; if (seenDot) exp10--; }
+        else if (!seenDot) exp10++;
+      } else if (c === 46 && !seenDot) seenDot = true;
+      else if (c === 101 || c === 69) {
+        let j = i + 1, eneg = false, ev = 0;
+        if (b[j] === 45) { eneg = true; j++; } else if (b[j] === 43) j++;
+        for (; j < e; j++) { const d = b[j]; if (d < 48 || d > 57) throw bad(line); ev = ev * 10 + d - 48; }
+        exp10 += eneg ? -ev : ev; i = e; break;
+      } else throw bad(line);
+    }
+    if (!any) { if (s === e) return 0; throw bad(line); }
+    let v = exp10 >= 0 ? mant * Math.pow(10, exp10) : mant / Math.pow(10, -exp10);
+    return f(neg ? -v : v);
+  }
+  function bad(line) { return new Error('Raman.golden line ' + (line + 1) + ' is not a number.'); }
+
+  function parseCrystalInfo(text, num) {
+    const lines = text.split(/\r\n|\r|\n/);
+    if (lines.length && lines[lines.length - 1] === '') lines.pop();
+    if (num === undefined) num = lines.length;
+    const place = [], chemistry = [];
+    for (let i = 0; i < num; i++) {
+      const ci = (lines[i] || '').split('!');
+      place[i] = ci[0] || ''; chemistry[i] = ci[1] || '';
+    }
+    return { place, chemistry, lineCount: lines.length };
+  }
+
+  // ---------- the session (one Form1) ----------
+  function createSession() {
+    const S = {
+      Frequency: new Float32Array(4000), Amplitude: new Float32Array(4000),
+      flattestAmplitude: new Float32Array(4000),
+      countFrequencies: 0, fileName: '', isSpc: false,
+      highestPeakX: 0, highestPeakY: 0, highestPeakX2: 0, highestPeakY2: 0,
+      GarnetPeaksX: new Float32Array(6), GarnetPeaksY: new Float32Array(6),
+      PyropePeakX4: 0, PyropePeakY4: 0, GrossularPeakX5: 0, GrossularPeakY5: 0,
+      cal: calibrationFrom(467, 1333), // calibration applied to the open file
+      cumShift: 0,
+      outputs: {},     // files the PC version would have written: name -> text
+      peaks: [],       // [x, y] rows of the .peaks file
+      newAmp: null,    // resampled, normalized sample after matching
+      results: null, MineralMatch: null, order: null, resort: 0, currentIndex: 0,
+      series: { sample: null, flattened: null }, // {xs, ys, label}
+      axisX: [0, HIGHER],
+    };
+    return S;
+  }
+
+  function resetPeaks(S) {
+    S.highestPeakX = S.highestPeakX2 = S.highestPeakY = S.highestPeakY2 = 0;
+    S.GarnetPeaksX.fill(0); S.GarnetPeaksY.fill(0);
+    S.PyropePeakX4 = S.PyropePeakY4 = S.GrossularPeakX5 = S.GrossularPeakY5 = 0;
+  }
+
+  // Open CSV / TXT / FSV / RRUFF (text) — openToolStripMenuItem_Click, non-.spc branch
+  function openText(S, name, text, cal) {
+    const F = new Float32Array(4000), A = new Float32Array(4000);
+    const lines = text.split(/\r\n|\r|\n/);
+    let i = 0;
+    for (let ln = 0; ln < lines.length; ln++) {
+      const line = lines[ln];
+      if (line[0] === '#') continue;
+      let values = line.split(',');
+      const c = values[0][0];
+      if (c === '#' || c === undefined) continue;
+      if (values.length < 2 && line.trim() === '') continue;             // blank-looking line
+      if (values.length < 2) values = line.trim().split(/[\s;]+/);       // tab- or space-separated file
+      const fr = Number(values[0].trim()), am = Number((values[1] || '').trim());
+      if (values.length < 2 || !Number.isFinite(fr) || !Number.isFinite(am) || values[0].trim() === '' || values[1].trim() === '')
+        throw new Error('Line ' + (ln + 1) + ' of ' + name + ' is not "frequency, amplitude": ' + line.slice(0, 60));
+      if (i >= 4000) throw new Error(name + ' has more than 4000 points.');
+      F[i] = fr; A[i] = am; i++;
+    }
+    if (i === 0) throw new Error('No data points found in ' + name + '.');
+    S.Frequency = F; S.Amplitude = A; S.flattestAmplitude = new Float32Array(4000);
+    S.countFrequencies = i; S.fileName = name; S.isSpc = false; S.cal = cal;
+    S.cumShift = 0; S.outputs = {}; S.peaks = []; S.newAmp = null; S.results = null; S.MineralMatch = null; S.order = null; S.resort = 0;
+    const xs = new Float32Array(i), ys = new Float32Array(i);
+    for (let j = 0; j < i; j++) { xs[j] = F[j]; ys[j] = f(100 * A[j]); }
+    S.series.sample = { xs, ys, label: name };
+    S.series.flattened = null;
+    S.axisX = [0, HIGHER];
+    resetPeaks(S);
+    const cnt = i;
+    for (let j = 0; j < cnt; j++) {
+      const a = A[j], fr = F[j], nextLower = j + 1 < cnt && a > A[j + 1];
+      if (a > S.highestPeakY && fr > 400 && fr < 500) { S.highestPeakY = a; S.highestPeakX = fr; }
+      if (a > S.highestPeakY2 && fr > 1300 && fr < 1400) { S.highestPeakY2 = a; S.highestPeakX2 = fr; }
+      garnet(S, j, a, fr, nextLower, cnt, false);
+    }
+  }
+
+  function garnet(S, j, a, fr, nextLower, cnt, spc) {
+    const G = S.GarnetPeaksY, GX = S.GarnetPeaksX, A = S.Amplitude;
+    if (a > G[0] && nextLower && fr > 980 && fr < 1050) { G[0] = a; GX[0] = fr; }
+    if (a > G[1] && nextLower && fr > 870 && fr < (spc ? 930 : 920)) { G[1] = a; GX[1] = fr; }
+    if (a > G[2] && nextLower && fr > 810 && fr < 870) { G[2] = a; GX[2] = fr; }
+    if (a > G[3] && nextLower && fr > 600 && fr < 650) { G[3] = a; GX[3] = fr; }
+    if (a > S.PyropePeakY4 && nextLower && j > 0 && a < A[j - 1] && fr > 636 && fr < 644) { S.PyropePeakY4 = a; S.PyropePeakX4 = fr; }
+    if (a > G[4] && nextLower && (!spc || (j > 0 && a < A[j - 1])) && fr > 510 && fr < 560) { G[4] = a; GX[4] = fr; }
+    if (a > S.GrossularPeakY5 && nextLower && fr > 535 && fr < 560) { S.GrossularPeakY5 = a; S.GrossularPeakX5 = fr; }
+    if (a > G[5] && nextLower && fr > 340 && fr < 375) { G[5] = a; GX[5] = fr; }
+  }
+
+  // Open .SPC (binary) — openToolStripMenuItem_Click, .spc branch
+  function openSpc(S, name, buffer, cal, opts) {
+    const dv = new DataView(buffer);
+    let p = 0;
+    const need = n => { if (p + n > dv.byteLength) throw new Error(name + ' ended early: it may not be an SPC file from this spectrometer.'); };
+    const rf = () => { need(4); const v = dv.getFloat32(p, true); p += 4; return v; };
+    const ru = () => { need(4); const v = dv.getUint32(p, true); p += 4; return v; };
+    const HALF_WIDTH = opts.halfWidth;
+    const minimumFrequency = LOWER - HALF_WIDTH;
+    let countLessThanMin = 0;
+    const F = new Float32Array(4000), A = new Float32Array(4000);
+    rf(); for (let l = 0; l < 128; l++) rf();
+    let my = 1, j = 0, count = 0;
+    while (my !== 0) {
+      my = rf();
+      if (my < minimumFrequency) countLessThanMin++;
+      if (my > minimumFrequency && my < HIGHER + HALF_WIDTH) {
+        if (j >= 3000) throw new Error(name + ' has more than 3000 points.');
+        F[j] = my; j++; count++;
+      }
+    }
+    let zero = 0;
+    while (zero === 0) zero = ru();
+    for (j = 0; j < countLessThanMin - 3; j++) ru();
+    let ave = 0;
+    for (j = 0; j < count; j++) { A[j] = ru(); ave = f(ave + f(A[j] / count)); }
+    for (let k = 0; k < count; k++) F[k] = f(f(F[k] * cal.M) + cal.C);
+
+    let sq = 0;
+    for (let k = 0; k < count; k++) { let t = f(A[k] - ave); t = f(t * t); sq = f(sq + f(t / count)); }
+    const stdev = f(Math.sqrt(sq));
+
+    S.Frequency = F; S.Amplitude = A; S.flattestAmplitude = new Float32Array(4000);
+    S.countFrequencies = count; S.fileName = name; S.isSpc = true; S.cal = cal;
+    S.cumShift = 0; S.outputs = {}; S.peaks = []; S.newAmp = null; S.results = null; S.MineralMatch = null; S.order = null; S.resort = 0;
+    resetPeaks(S);
+    const fA = new Float32Array(3000);
+    let min = 0;
+    const csv = [];
+    for (j = 0; j < count; j++) {
+      const a = A[j], fr = F[j], nextLower = j + 1 < count && a > A[j + 1];
+      if (a > S.highestPeakY && nextLower && fr > 400 && fr < 500) { S.highestPeakY = a; S.highestPeakX = fr; }
+      if (a > S.highestPeakY2 && nextLower && fr > 1300 && fr < 1400) { S.highestPeakY2 = a; S.highestPeakX2 = fr; }
+      garnet(S, j, a, fr, nextLower, count, true);
+      let n = f(a - ave);
+      if (stdev > 0) n = f(n / stdev);
+      fA[j] = n;
+      csv.push(fstr(F[j]) + ' , ' + fstr(n));
+      if (min > fA[j]) min = fA[j];
+    }
+    const spikeLevel = f(3000000000 / stdev);
+    const xs = new Float32Array(count), ys = new Float32Array(count);
+    for (j = 0; j < count; j++) {
+      fA[j] = f(fA[j] - min);
+      if (fA[j] > spikeLevel && opts.autoDespike) fA[j] = 0;
+      xs[j] = F[j]; ys[j] = f(100 * fA[j]);
+    }
+    for (j = 0; j < count; j++) A[j] = fA[j];
+    S.outputs[base(name) + '.csv'] = csv.join('\r\n') + '\r\n';
+    S.series.sample = { xs, ys, label: name };
+    S.series.flattened = null;
+    S.axisX = [0, HIGHER];
+    return { stdevZero: stdev === 0 };
+  }
+
+  function base(name) { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(0, i) : name; }
+
+  // Remove Background and Normalize — removeBackgroundToolStripMenuItem1_Click
+  function removeBackground(S, halfWidth) {
+    const cnt = S.countFrequencies;
+    if (cnt === 0) return false;
+    const A = S.Amplitude, F = S.Frequency, flat = S.flattestAmplitude;
+    const W = 2 * halfWidth + 1;
+    const part1 = new Float32Array(4000);
+    const arr = new Float32Array(W);
+    for (let i = halfWidth; i < cnt - halfWidth; i++) {
+      for (let j = 0; j < W; j++) arr[j] = A[i + j - halfWidth];
+      arr.sort();
+      part1[i] = f(A[i] - arr[halfWidth + 1]);
+    }
+    for (let i = 10; i < cnt - 10; i++) {
+      let lm = part1[i];
+      for (let j = 0; j < 21; j++) if (part1[i + j - 10] < lm) lm = part1[i + j - 10];
+      flat[i] = f(part1[i] - lm);
+    }
+    const xs = [], ys = [], fsv = [];
+    for (let j = halfWidth; j < cnt - halfWidth; j++) {
+      xs.push(F[j]); ys.push(f(100 * flat[j]));
+      fsv.push(fstr(F[j]) + ' , ' + fstr(flat[j]));
+    }
+    S.series.flattened = { xs: Float32Array.from(xs), ys: Float32Array.from(ys), label: 'Flattened' };
+
+    // peaks with a 100-point moving window
+    let maxPeakY = 0, maxPeakX = 0, prevX = 0, k = 0;
+    const PX = new Float32Array(300), PY = new Float32Array(300);
+    for (let j = halfWidth; j < cnt - halfWidth - 100; j++) {
+      maxPeakY = 0;
+      for (let i = j; i < j + 100; i++) if (flat[i] >= maxPeakY) { maxPeakY = flat[i]; maxPeakX = F[i]; }
+      if (F[j] !== maxPeakX && F[j + 99] !== maxPeakX && maxPeakX !== F[j + 100] && maxPeakX !== prevX) {
+        if (k >= 300) throw new Error('More than 300 peaks found; this spectrum is too noisy to list its peaks.');
+        prevX = maxPeakX; PX[k] = maxPeakX; PY[k] = maxPeakY; k++;
+      }
+    }
+    let pmax = 0; for (let i = 0; i < 300; i++) if (PY[i] > pmax) pmax = PY[i];
+    const peaks = [], plines = [];
+    for (let i = 0; i < 35; i++) {
+      if (PY[i] > 0.1 * pmax) { peaks.push([PX[i], PY[i]]); plines.push(fstr(PX[i]) + ' , ' + fstr(PY[i])); }
+      if (PY[i] === pmax) { S.highestPeakX = PX[i]; S.highestPeakX2 = PX[i]; }
+    }
+    S.peaks = peaks;
+    S.outputs[base(S.fileName) + '.peaks'] = plines.join('\r\n') + (plines.length ? '\r\n' : '');
+    S.outputs[base(S.fileName) + '.fsv'] = fsv.join('\r\n') + '\r\n';
+    for (let j = 0; j < cnt; j++) A[j] = (j < halfWidth || j > cnt - halfWidth) ? 0 : flat[j];
+    return true;
+  }
+
+  // Remove Spikes — removeSpikesToolStripMenuItem_Click
+  function removeSpikes(S, cutoff, halfWidth) {
+    const clip = f(f(cutoff) / 100), A = S.Amplitude, F = S.Frequency, xs = [], ys = [];
+    let removed = 0;
+    for (let j = halfWidth; j < S.countFrequencies - halfWidth; j++) {
+      if (A[j] > clip) { A[j] = 0; removed++; }
+      xs.push(F[j]); ys.push(f(100 * A[j]));
+    }
+    if (S.countFrequencies) S.series.sample = { xs: Float32Array.from(xs), ys: Float32Array.from(ys), label: S.series.sample ? S.series.sample.label : 'Sample' };
+    return removed;
+  }
+
+  // Move Sample Spectra — numericUpDown5_ValueChanged
+  function shiftSample(S, value, halfWidth) {
+    const shift = f(value - S.cumShift);
+    S.cumShift = value;
+    const A = S.Amplitude, F = S.Frequency, xs = [], ys = [];
+    for (let j = halfWidth; j < S.countFrequencies - halfWidth; j++) {
+      F[j] = f(F[j] + shift);
+      xs.push(F[j]); ys.push(f(100 * A[j]));
+    }
+    const label = S.series.flattened ? S.series.flattened.label : 'Flattened';
+    S.series.flattened = { xs: Float32Array.from(xs), ys: Float32Array.from(ys), label };
+  }
+
+  // Match Raman Database — matchRamanDatabaseToolStripMenuItem_Click
+  function match(S, db, opts) {
+    const { minWindow, maxWindow, renormalize } = opts;
+    const F = S.Frequency, A = S.Amplitude;
+    const newAmp = new Float32Array(N);
+    let L = 0, J = 0;
+    while (L + LOWER < F[1]) { if (L >= N) throw new Error('The spectrum starts above 2000 cm-1.'); newAmp[L] = 0; L++; }
+    while (L < N && J + 1 < 4000 - 1) {
+      while (L < N && F[J] <= L + LOWER && L + LOWER < F[J + 1]) {
+        const m = f(f(A[J + 1] - A[J]) / f(F[J + 1] - F[J]));
+        newAmp[L] = f(A[J] + f(m * f(-F[J] + (L + LOWER))));
+        L++;
+      }
+      J++;
+    }
+    // Normalize. The PC version summed indices [min-100, max-min+1) here, which is only the window
+    // when the minimum is 100 (and nothing at all for a narrow window above ~1050). Fixed to the window.
+    const beginning = renormalize ? minWindow - LOWER : 0;
+    const end = renormalize ? maxWindow - LOWER + 1 : N;
+    let ss = 0;
+    for (let i = beginning; i < end; i++) ss = f(ss + f(newAmp[i] * newAmp[i]));
+    const normalizer = f(100 / f(Math.sqrt(ss)));
+    for (let i = 0; i < N; i++) newAmp[i] = f(newAmp[i] * normalizer);
+    const xs = new Float32Array(N), res = [];
+    for (let i = 0; i < N; i++) { xs[i] = i + LOWER; res.push(fstr(i + LOWER) + ' , ' + fstr(newAmp[i])); }
+    S.series.sample = { xs, ys: newAmp, label: S.series.sample ? S.series.sample.label : 'Sample' };
+    S.outputs[base(S.fileName) + '.resampled'] = res.join('\r\n') + '\r\n';
+    S.newAmp = newAmp;
+
+    const num = db.num, G = db.amps, results = new Float32Array(num), MineralMatch = new Array(num);
+    const full = minWindow === LOWER && maxWindow === HIGHER;
+    const j0 = full ? 0 : minWindow - LOWER, j1 = full ? N : maxWindow - LOWER + 1;
+    for (let i = 0; i < num; i++) {
+      let dot = 0;
+      const row = i * STRIDE;
+      for (let j = j0; j < j1; j++) dot = f(dot + f(newAmp[j] * G[row + j]));
+      dot = f(dot / 1000000); dot = f(Math.sqrt(dot)); dot = f(dot * 1000);
+      results[i] = dot;
+      MineralMatch[i] = nfmt(dot, 2) + '  ' + db.names[i];
+    }
+    const order = Array.from({ length: num }, (_, i) => i);
+    const key = i => -results[i];
+    order.sort((a, b) => {
+      const ka = key(a), kb = key(b), na = Number.isNaN(ka), nb = Number.isNaN(kb);
+      if (na || nb) return na === nb ? a - b : (na ? -1 : 1); // .NET puts NaN first
+      return ka - kb || a - b;
+    });
+    S.results = results; S.MineralMatch = MineralMatch; S.order = order; S.resort = 0;
+    return listItems(S);
+  }
+
+  function listItems(S) {
+    if (!S.MineralMatch) return [];
+    return S.resort === 1 ? S.MineralMatch.map((t, i) => ({ text: t, mineral: i }))
+                          : S.order.map(i => ({ text: S.MineralMatch[i], mineral: i }));
+  }
+  function toggleResort(S) { S.resort = S.resort === 1 ? 0 : 1; return listItems(S); }
+
+  // listBox1_SelectedIndexChanged
+  function selectMineral(S, db, crystal, mineral, minWindow, maxWindow) {
+    S.currentMineral = mineral;
+    const minGraph = 100 * Math.floor(minWindow / 100), maxGraph = 100 * Math.ceil(maxWindow / 100);
+    const xs = [], ys = [], row = mineral * STRIDE;
+    for (let j = minGraph - LOWER; j < maxGraph - LOWER + 1; j++) { xs.push(LOWER + j); ys.push(db.amps[row + j]); }
+    S.series.flattened = { xs: Float32Array.from(xs), ys: Float32Array.from(ys), label: db.names[mineral], spline: true };
+    S.axisX = [minGraph, maxGraph];
+    return { place: crystal ? crystal.place[mineral] : '', chemistry: crystal ? crystal.chemistry[mineral] : '', extra: crystal && crystal.extra ? crystal.extra[mineral] : '' };
+  }
+
+  // Quartz / Diamond calibration: the raw (uncalibrated) peak position to store
+  function quartzCalibrationValue(S) { return f(f(S.highestPeakX - S.cal.C) / S.cal.M); }
+  function diamondCalibrationValue(S) { return f(f(S.highestPeakX2 - S.cal.C) / S.cal.M); }
+
+  function calcic(S) {
+    return f(S.GarnetPeaksY[5] / S.GarnetPeaksY[1]) > 2.1
+      ? 'Garnet is non-Calcic. (<50% Ca in X-site)' : 'Garnet is Calcic. (>50% Ca in X-site)';
+  }
+  function chemistry(S, db) {
+    const name = db.names[S.currentMineral] || '';
+    const GX = S.GarnetPeaksX;
+    if (name.includes('Grossular')) GX[4] = S.GrossularPeakX5;
+    if (name.includes('Pyrope')) GX[3] = S.PyropePeakX4;
+    const out = [' Peaks are:' + Array.from(GX, fstr).join('  ') + '  pyrope=' + fstr(S.PyropePeakX4) +
+      '  grossular=' + fstr(S.GrossularPeakX5) + ' P6/P2=' + fstr(f(S.GarnetPeaksY[5] / S.GarnetPeaksY[1]))];
+    if (/Grossular|Andradite|Uvarovite/.test(name) && !S.GrossularPeakX5)
+      out.push('No grossular peak was found between 535 and 560 cm-1, so there is no % Grossular estimate.');
+    else if (/Grossular|Andradite|Uvarovite/.test(name))
+      out.push('The garnet is calcic and it is ' + nfmt(f(100 * f(f(0.0304 * S.GrossularPeakX5) - 15.695)), 1) + ' % Grossular');
+    if (/Almandine|Pyrope|Spessartine/.test(name) && !S.PyropePeakX4)
+      out.push('No pyrope peak was found between 636 and 644 cm-1, so there is no % Pyrope estimate.');
+    else if (/Almandine|Pyrope|Spessartine/.test(name))
+      // The PC version multiplies by .0044, which gives about -2500 %; the original (commented-out)
+      // formula in Form1.cs used .044, which gives 34-69 % across the 636-644 cm-1 pyrope window.
+      out.push('The garnet is non-calcic and it is ' + nfmt(f(100 * f(f(0.044 * S.PyropePeakX4) - 27.644)), 1) + ' % Pyrope');
+    if (out.length === 1) out.push('The selected match is not a garnet end-member (Grossular, Andradite, Uvarovite, Almandine, Pyrope or Spessartine), so no chemistry estimate.');
+    return out;
+  }
+
+  return { LOWER, HIGHER, N, STRIDE, fstr, nfmt, calibrationFrom, parseGolden, parseCrystalInfo, createSession,
+    openText, openSpc, removeBackground, removeSpikes, shiftSample, match, listItems, toggleResort, selectMineral,
+    quartzCalibrationValue, diamondCalibrationValue, calcic, chemistry, base };
+})();
+if (typeof module !== 'undefined') module.exports = RamanCore;
+
+</script>
+<script>
+{
+const R = RamanCore, $ = id => document.getElementById(id);
+const S = R.createSession();
+let DB = null, CRYSTAL = null, items = [], selected = -1;
+const LS = { get(k, d) { try { const v = localStorage.getItem('raman.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+             set(k, v) { try { localStorage.setItem('raman.' + k, JSON.stringify(v)); } catch {} } };
+
+// ---------- dialogs ----------
+function dialog(msg, title = 'RamanAnalyzer', buttons = ['OK']) {
+  return new Promise(res => {
+    $('dlgTitle').textContent = title; $('dlgMsg').textContent = msg;
+    const box = $('dlgBtns'); box.innerHTML = '';
+    buttons.forEach((b, i) => { const el = document.createElement('button'); el.textContent = b; if (i === buttons.length - 1) el.className = 'primary';
+      el.onclick = () => { $('dlg').hidden = true; res(b); }; box.appendChild(el); });
+    $('dlg').hidden = false; box.lastChild.focus();
+  });
+}
+const busy = (t) => { $('busy').textContent = t || ''; $('busy').hidden = !t; };
+const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+async function run(fn) { try { await fn(); } catch (e) { busy(); console.error(e); await dialog('An error occurred:\n\n' + (e && e.message || e), 'RamanAnalyzer – error'); } }
+
+// ---------- storage of the database (IndexedDB) ----------
+function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('raman', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+async function idbSet(k, v) { try { const d = await idb(); await new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); return true; } catch (e) { console.warn(e); return false; } }
+async function idbGet(k) { try { const d = await idb(); return await new Promise((res, rej) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch { return undefined; } }
+async function idbDel(k) { try { const d = await idb(); d.transaction('kv', 'readwrite').objectStore('kv').delete(k); } catch {} }
+
+// ---------- settings ----------
+const settings = () => ({
+  minWindow: clampInt($('minWin'), 100, 1999), maxWindow: clampInt($('maxWin'), 101, 2000),
+  renormalize: $('renorm').checked, autoDespike: $('despike').checked,
+  halfWidth: clampInt($('halfW'), 5, 300) });
+function clampInt(el, lo, hi) { let v = Math.round(Number(el.value)); if (!Number.isFinite(v)) v = Number(el.defaultValue); v = Math.min(hi, Math.max(lo, v)); return v; }
+function fixWindow(changed) {
+  let mn = clampInt($('minWin'), 100, 1999), mx = clampInt($('maxWin'), 101, 2000);
+  if (mn >= mx) { if (changed === 'min') mn = mx - 1; else mx = mn + 1; }
+  $('minWin').value = mn; $('maxWin').value = mx;
+}
+const saved = LS.get('settings', null);
+if (saved) { $('minWin').value = saved.minWindow; $('maxWin').value = saved.maxWindow; $('renorm').checked = saved.renormalize; $('despike').checked = saved.autoDespike; $('halfW').value = saved.halfWidth; }
+for (const id of ['minWin', 'maxWin', 'halfW']) $(id).addEventListener('change', () => {
+  if (id === 'minWin') fixWindow('min'); else if (id === 'maxWin') fixWindow('max'); else $(id).value = clampInt($(id), Number($(id).min), Number($(id).max));
+  LS.set('settings', settings()); winUI(); render();
+});
+function winUI() {
+  const st = settings(), on = st.minWindow !== 100 || st.maxWindow !== 2000;
+  $('winState').textContent = on ? 'only ' + st.minWindow + '–' + st.maxWindow + ' cm⁻¹ is compared' + (S.MineralMatch ? ' · tap Match again to apply' : '') : 'full range, 100–2000 cm⁻¹';
+  if (!on || !S.MineralMatch || S.lastWindow === st.minWindow + '-' + st.maxWindow) $('winState').textContent = $('winState').textContent.replace(' · tap Match again to apply', '');
+  $('winState').closest('.winbar').classList.toggle('on', on);
+  $('winFull').hidden = !on;
+  $('winZoom').hidden = !view;
+}
+$('winFull').onclick = () => { $('minWin').value = 100; $('maxWin').value = 2000; LS.set('settings', settings()); winUI(); render(); };
+$('winZoom').onclick = () => {
+  if (!view) return;
+  let a = Math.max(100, Math.ceil(view[0])), b = Math.min(2000, Math.floor(view[1]));
+  if (b - a < 1) return;
+  $('minWin').value = Math.min(a, 1999); $('maxWin').value = b; fixWindow('max'); LS.set('settings', settings()); winUI(); render();
+};
+for (const id of ['renorm', 'despike']) $(id).addEventListener('change', () => LS.set('settings', settings()));
+
+// ---------- calibration ----------
+let calib = LS.get('calibration', { quartz: 467.351, diamond: 1335.735 }); // this spectrometer's calibrate.txt / calibrate2.txt
+function showCal() {
+  $('calQ').value = R.fstr(Math.fround(calib.quartz)); $('calD').value = R.fstr(Math.fround(calib.diamond));
+  const c = R.calibrationFrom(calib.quartz, calib.diamond);
+  $('calMC').textContent = 'qz= ' + R.fstr(c.quartz) + '  Diamond= ' + R.fstr(c.diamond) + '  M= ' + R.fstr(c.M) + '  C= ' + R.fstr(c.C);
+}
+function setCal(q, d) { calib = { quartz: q, diamond: d }; LS.set('calibration', calib); showCal(); }
+$('calQ').addEventListener('change', () => { const v = Number($('calQ').value); if (Number.isFinite(v) && v !== calib.diamond) setCal(v, calib.diamond); else showCal(); });
+$('calD').addEventListener('change', () => { const v = Number($('calD').value); if (Number.isFinite(v) && v !== calib.quartz) setCal(calib.quartz, v); else showCal(); });
+showCal();
+
+// ---------- chart ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+let view = null, cursorX = null;           // view = [xmin, xmax] when zoomed
+const xRange = () => view || S.axisX;
+function niceStep(range, target) { const raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; }
+function seriesList() { const out = []; if (S.series.sample) out.push({ ...S.series.sample, color: '#4c9bff', label: specimenLabel() }); if (S.series.flattened) out.push({ ...S.series.flattened, color: '#ff5a3c' }); return out; }
+function specimenLabel() { const t = $('specimen').value.trim(); return t || (S.series.sample ? S.series.sample.label : 'Sample'); }
+function drawChart(c, W, H, opts = {}) {
+  const dark = !opts.print;
+  const bg = dark ? '#10202a' : '#ffffff', ink = dark ? '#c7d6de' : '#14202a', grid = dark ? '#22343e' : '#e3e8eb';
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  const list = seriesList();
+  const fs = opts.print ? 22 : 11;
+  const padL = opts.print ? 90 : 44, padR = opts.print ? 40 : 18, padT = opts.print ? 70 : 8, padB = opts.print ? 80 : 26;
+  const [x0, x1] = xRange();
+  let y0 = 0, y1 = 0;
+  for (const s of list) for (let i = 0; i < s.xs.length; i++) { const x = s.xs[i], y = s.ys[i]; if (x >= x0 && x <= x1 && Number.isFinite(y)) { if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  if (y1 === y0) y1 = y0 + 1;
+  const yStep = niceStep(y1 - y0, H > 300 ? 6 : 4); y0 = Math.floor(y0 / yStep) * yStep; y1 = Math.ceil(y1 / yStep) * yStep;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const X = x => padL + (x - x0) / (x1 - x0) * pw, Y = y => padT + (1 - (y - y0) / (y1 - y0)) * ph;
+  c.font = fs + 'px -apple-system,Segoe UI,Roboto,sans-serif'; c.lineWidth = 1;
+  const xStep = (x1 - x0) >= 1000 && !opts.print && W < 500 ? 400 : niceStep(x1 - x0, W < 500 ? 5 : 10);
+  c.strokeStyle = grid; c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'top';
+  for (let x = Math.ceil(x0 / xStep) * xStep; x <= x1 + 1e-9; x += xStep) { const px = Math.round(X(x)) + .5; c.beginPath(); c.moveTo(px, padT); c.lineTo(px, padT + ph); c.stroke(); c.fillText(String(Math.round(x * 100) / 100), px, padT + ph + 5); }
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let y = y0; y <= y1 + 1e-9; y += yStep) { const py = Math.round(Y(y)) + .5; c.beginPath(); c.moveTo(padL, py); c.lineTo(padL + pw, py); c.stroke(); c.fillText(fmtAxis(y), padL - 5, py); }
+  if (opts.print) {
+    c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText('Raman Shift in Inverse centimeters', padL + pw / 2, H - 14);
+    let lx = padL; c.textAlign = 'left'; c.textBaseline = 'middle';
+    for (const s of list) { c.fillStyle = s.color; c.fillRect(lx, 34, 30, 5); c.fillStyle = ink; c.fillText(s.label, lx + 40, 37); lx += 60 + c.measureText(s.label).width; }
+  }
+  c.save(); c.beginPath(); c.rect(padL, padT, pw, ph); c.clip();
+  const st = settings();
+  if (list.length && (st.minWindow !== 100 || st.maxWindow !== 2000)) {
+    c.fillStyle = dark ? 'rgba(0,0,0,.45)' : 'rgba(20,32,42,.10)';
+    c.fillRect(padL, padT, X(st.minWindow) - padL, ph); c.fillRect(X(st.maxWindow), padT, padL + pw - X(st.maxWindow), ph);
+    c.strokeStyle = dark ? '#3fb6c7' : '#0d6e7d'; c.setLineDash([5, 4]); c.lineWidth = opts.print ? 2 : 1;
+    for (const w of [st.minWindow, st.maxWindow]) { const px = Math.round(X(w)) + .5; c.beginPath(); c.moveTo(px, padT); c.lineTo(px, padT + ph); c.stroke(); }
+    c.setLineDash([]);
+  }
+  for (const s of list) {
+    c.strokeStyle = s.color; c.lineWidth = opts.print ? 2.5 : 1.5; c.beginPath();
+    let started = false;
+    for (let i = 0; i < s.xs.length; i++) { const px = X(s.xs[i]), py = Y(s.ys[i]); if (!Number.isFinite(py)) continue; if (started) c.lineTo(px, py); else { c.moveTo(px, py); started = true; } }
+    c.stroke();
+  }
+  if (cursorX != null && !opts.print) { const px = X(cursorX); c.strokeStyle = '#ffffffaa'; c.lineWidth = 1; c.beginPath(); c.moveTo(px, padT); c.lineTo(px, padT + ph); c.stroke(); }
+  c.restore();
+  return { X, padL, pw, x0, x1 };
+}
+function fmtAxis(v) { const a = Math.abs(v); return a >= 1e5 ? v.toExponential(1) : String(Math.round(v * 1000) / 1000); }
+let geom = null;
+function render() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  geom = drawChart(ctx, r.width, r.height);
+  const list = seriesList();
+  $('emptyChart').hidden = list.length > 0;
+  $('legend').innerHTML = list.map(s => '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span>').join('');
+  $('resetZoom').hidden = !view;
+  if (typeof winUI === 'function') winUI();
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ro = new ResizeObserver(() => render()); ro.observe($('fig'));
+function readout() {
+  if (cursorX == null) { $('readoutText').textContent = 'Touch the chart to read values. Pinch to zoom.'; return; }
+  const parts = ['x = ' + cursorX.toFixed(1)];
+  for (const [k, s] of seriesList().entries()) {
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < s.xs.length; i++) { const d = Math.abs(s.xs[i] - cursorX); if (d < bd) { bd = d; best = i; } }
+    if (best >= 0) parts.push((k === 0 ? 'Sample' : 'Ref') + ' ' + R.fstr(s.xs[best]) + ' : ' + R.fstr(s.ys[best]));
+  }
+  $('readoutText').textContent = parts.join('   ');
+}
+// touch: one finger reads values, two fingers zoom and pan, double tap resets
+const ptrs = new Map(); let pinch = null, lastTap = 0;
+function xAt(clientX) { const r = cv.getBoundingClientRect(); const g = geom; return g.x0 + (clientX - r.left - g.padL) / g.pw * (g.x1 - g.x0); }
+cv.addEventListener('pointerdown', e => {
+  if (!geom || !seriesList().length) return;
+  cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e.clientX);
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { a: xAt(a), b: xAt(b), ca: a, cb: b }; cursorX = null; }
+  else { const now = Date.now(); if (now - lastTap < 300) { view = null; cursorX = null; render(); readout(); lastTap = 0; return; } lastTap = now; cursorX = xAt(e.clientX); render(); readout(); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) { if (e.pointerType === 'mouse' && geom && seriesList().length) { cursorX = xAt(e.clientX); render(); readout(); } return; }
+  ptrs.set(e.pointerId, e.clientX);
+  if (ptrs.size === 2 && pinch) {
+    const [ca, cb] = [...ptrs.values()]; if (Math.abs(cb - ca) < 10) return;
+    const r = cv.getBoundingClientRect(), g = geom;
+    const fa = (ca - r.left - g.padL) / g.pw, fb = (cb - r.left - g.padL) / g.pw;
+    const span = (pinch.b - pinch.a) / (fb - fa); let nx0 = pinch.a - fa * span, nx1 = nx0 + span;
+    if (span < 5) return; zoomTo(nx0, nx1);
+  } else if (ptrs.size === 1) { cursorX = xAt(e.clientX); render(); readout(); }
+});
+const endPtr = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; };
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', e => { if (!geom || !seriesList().length) return; e.preventDefault(); const cx = xAt(e.clientX), [a, b] = xRange(), k = e.deltaY > 0 ? 1.2 : 1 / 1.2; zoomTo(cx - (cx - a) * k, cx + (b - cx) * k); }, { passive: false });
+function zoomTo(a, b) { const [lo, hi] = [Math.min(0, S.axisX[0]), Math.max(2100, S.axisX[1])]; if (b - a > hi - lo) { a = lo; b = hi; } if (a < lo) { b += lo - a; a = lo; } if (b > hi) { a -= b - hi; b = hi; } view = [a, b]; render(); }
+$('resetZoom').onclick = () => { view = null; cursorX = null; render(); readout(); };
+$('specimen').addEventListener('input', () => { render(); });
+
+// ---------- UI state ----------
+function refresh() {
+  const open = S.countFrequencies > 0;
+  $('fileName').textContent = open ? S.fileName : 'No spectrum open';
+  $('btnBg').disabled = !open; $('btnMatch').disabled = !open; $('btnImg').disabled = !open;
+  $('btnQuartz').disabled = !open; $('btnDiamond').disabled = !open;
+  $('btnResort').disabled = !S.MineralMatch;
+  $('dbChip').textContent = DB ? DB.num.toLocaleString('en-US') + ' minerals' : 'No database';
+  $('dbChip').className = 'chip' + (DB ? ' ok' : '');
+  $('dbStatus').textContent = DB ? 'Database: ' + DB.num.toLocaleString('en-US') + ' minerals loaded.' : 'Raman.golden not loaded.';
+  $('ciStatus').textContent = CRYSTAL && CRYSTAL.embedded ? 'Locality and chemistry come from the golden file itself.' : CRYSTAL ? 'CrystalInfo.dat: ' + CRYSTAL.lineCount.toLocaleString('en-US') + ' lines loaded.' : 'CrystalInfo.dat not loaded (locale and chemistry will be blank). Not needed with newRaman.golden.';
+  $('btnCrystal').hidden = !!(CRYSTAL && CRYSTAL.embedded);
+  $('shiftVal').textContent = String(S.cumShift);
+  // exports
+  const ex = $('exports'); ex.innerHTML = '';
+  const names = Object.keys(S.outputs);
+  if (!names.length) ex.innerHTML = '<span class="muted">Nothing to save yet.</span>';
+  for (const n of names) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => run(() => saveFile(n, S.outputs[n], 'text/plain')); ex.appendChild(b); }
+  // peaks
+  const pb = $('peaksBox');
+  pb.innerHTML = S.peaks.length ? '<table class="num"><thead><tr><th>Raman shift (cm⁻¹)</th><th>Height</th></tr></thead><tbody>' +
+    S.peaks.map(p => '<tr><td>' + esc(R.fstr(p[0])) + '</td><td>' + esc(R.fstr(p[1])) + '</td></tr>').join('') + '</tbody></table>'
+    : '<span class="muted">Run Background to list the peaks.</span>';
+  render();
+}
+function renderList() {
+  const box = $('matchList');
+  $('matchHelp').hidden = items.length > 0;
+  $('matchCount').textContent = items.length ? (S.resort ? 'Database order' : 'Best match first') + ' · ' + items.length.toLocaleString('en-US') + ' minerals' : 'No matches yet.';
+  box.innerHTML = items.map((it, i) => {
+    const sp = it.text.indexOf('  '), score = it.text.slice(0, sp), name = it.text.slice(sp + 2), parts = name.split('\t');
+    return '<button data-i="' + i + '"' + (i === selected ? ' aria-current="true"' : '') + '><span class="score">' + esc(score) + '</span><span class="nm">' + esc(parts[0]) + (parts[1] ? '<small>' + esc(parts.slice(1).join(' ')) + '</small>' : '') + '</span></button>';
+  }).join('');
+}
+$('matchList').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) run(() => selectItem(Number(b.dataset.i))); });
+function selectItem(i) {
+  if (!items[i]) return;
+  selected = i;
+  for (const b of $('matchList').querySelectorAll('[aria-current]')) b.removeAttribute('aria-current');
+  const b = $('matchList').querySelector('[data-i="' + i + '"]'); if (b) b.setAttribute('aria-current', 'true');
+  const st = settings();
+  const info = R.selectMineral(S, DB, CRYSTAL, items[i].mineral, st.minWindow, st.maxWindow);
+  view = null; cursorX = null;
+  $('mineralInfo').hidden = false;
+  $('mineralName').textContent = DB.names[items[i].mineral].split('\t').join('  ');
+  $('locale').textContent = info.place || '—'; $('chem').textContent = info.chemistry || '—';
+  $('extra').textContent = (info.extra || '').replace(/\t+/g, '  '); $('extra').hidden = $('extraT').hidden = !info.extra;
+  render(); readout();
+}
+
+// ---------- tabs ----------
+for (const t of document.querySelectorAll('[role=tab]')) t.onclick = () => {
+  for (const o of document.querySelectorAll('[role=tab]')) { o.setAttribute('aria-selected', o === t); $('tab-' + o.dataset.tab).hidden = o !== t; }
+};
+const showTab = name => document.querySelector('[data-tab=' + name + ']').click();
+
+// ---------- files in ----------
+function pick(input) { return new Promise(res => { input.value = ''; input.onchange = () => res(input.files[0] || null); input.click(); }); }
+$('btnOpen').onclick = () => run(async () => {
+  const file = await pick($('fileInput')); if (!file) return;
+  busy('Reading ' + file.name + '…'); await paint();
+  const st = settings(), cal = R.calibrationFrom(calib.quartz, calib.diamond);
+  if (/\.spc$/i.test(file.name)) {
+    const r = R.openSpc(S, file.name, await file.arrayBuffer(), cal, st);
+    if (r.stdevZero) await dialog('0');
+  } else R.openText(S, file.name, await file.text(), cal);
+  items = []; selected = -1; view = null; cursorX = null; $('specimen').value = '';
+  $('mineralInfo').hidden = true; renderList(); busy(); refresh(); readout();
+});
+$('btnBg').onclick = () => run(async () => { R.removeBackground(S, settings().halfWidth); view = null; refresh(); });
+function busyFlash(t) { busy(t); clearTimeout(busyFlash.t); busyFlash.t = setTimeout(() => busy(), 1800); }
+$('btnMatch').onclick = () => run(async () => {
+  if (!DB) { await dialog('Load the mineral database (Raman.golden) on the Files tab first.'); showTab('files'); return; }
+  busy('Matching against ' + DB.num.toLocaleString('en-US') + ' minerals…'); await paint();
+  const stw = settings(); items = R.match(S, DB, stw); selected = -1; S.lastWindow = stw.minWindow + '-' + stw.maxWindow;
+  renderList(); showTab('matches'); selectItem(0); busy(); refresh();
+  $('matchList').scrollTop = 0;
+});
+$('btnResort').onclick = () => run(async () => { items = R.toggleResort(S); selected = -1; renderList(); });
+$('shiftUp').onclick = () => run(async () => shiftBy(1));
+$('shiftDown').onclick = () => run(async () => shiftBy(-1));
+function shiftBy(d) { const v = Math.max(-10, Math.min(10, S.cumShift + d)); if (v === S.cumShift) return; R.shiftSample(S, v, settings().halfWidth); refresh(); }
+
+
+// database
+$('btnGolden').onclick = () => run(async () => {
+  const file = await pick($('goldenInput')); if (!file) return;
+  busy('Reading ' + file.name + ' (' + (file.size / 1048576).toFixed(0) + ' MB)…'); await paint();
+  const db = R.parseGolden(new Uint8Array(await file.arrayBuffer()));
+  DB = db; S.MineralMatch = null; items = []; renderList();
+  if (db.crystal) { CRYSTAL = db.crystal; await idbDel('crystal'); }
+  refresh();
+  busy('Saving the database on this phone…'); await paint();
+  const ok = await idbSet('golden', { num: db.num, names: db.names, amps: db.amps.buffer, crystal: db.crystal || null });
+  if (CRYSTAL && !CRYSTAL.embedded) CRYSTAL = Object.assign(R.parseCrystalInfo(CRYSTAL.text, DB.num), { text: CRYSTAL.text });
+  busy(); refresh();
+  if (!ok) await dialog('The database is loaded, but this browser would not keep it, so it will need loading again next time.');
+});
+$('btnCrystal').onclick = () => run(async () => {
+  const file = await pick($('crystalInput')); if (!file) return;
+  const text = await file.text();
+  CRYSTAL = Object.assign(R.parseCrystalInfo(text, DB ? DB.num : undefined), { text });
+  await idbSet('crystal', text); refresh();
+  if (selected >= 0) selectItem(selected);
+});
+
+// calibration
+$('btnQuartz').onclick = () => run(async () => { setCal(R.quartzCalibrationValue(S), calib.diamond); await dialog('Quartz peak saved as ' + R.fstr(Math.fround(calib.quartz)) + '. It applies to the next spectrum you open.'); });
+$('btnDiamond').onclick = () => run(async () => { setCal(calib.quartz, R.diamondCalibrationValue(S)); await dialog('Diamond peak saved as ' + R.fstr(Math.fround(calib.diamond)) + '. It applies to the next spectrum you open.'); });
+$('btnVanilla').onclick = () => run(async () => { setCal(467, 1333); await dialog('Calibration reset to quartz 467.0 and diamond 1333.0.'); });
+
+// ---------- saving files ----------
+let downloads = null;
+try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
+async function saveFile(name, data, mime) {
+  if (downloads) {
+    const allowed = /\.(png|jpe?g|txt|csv)$/i.test(name);
+    try { await downloads.save({ filename: allowed ? name : name + '.txt', data }); return; }
+    catch (e) { if (e && e.code === 'declined') return; if (e && e.code !== 'unavailable') throw new Error(e.message || e.code); }
+  }
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const file = new File([blob], name, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+$('btnImg').onclick = () => run(async () => {
+  const c = document.createElement('canvas'); c.width = 1600; c.height = 800;
+  const sx = cursorX; cursorX = null; drawChart(c.getContext('2d'), 1600, 800, { print: true }); cursorX = sx;
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+  await saveFile(R.base(S.fileName) + '.jpeg', blob, 'image/jpeg');
+});
+
+// ---------- start-up ----------
+(async () => {
+  const g = await idbGet('golden');
+  if (g && g.num) { DB = { num: g.num, names: g.names, amps: new Float32Array(g.amps), crystal: g.crystal || null }; if (g.crystal) CRYSTAL = g.crystal; }
+  const ct = await idbGet('crystal');
+  if (typeof ct === 'string' && !CRYSTAL) CRYSTAL = Object.assign(R.parseCrystalInfo(ct, DB ? DB.num : undefined), { text: ct });
+  refresh();
+})();
+renderList(); refresh();
+try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+}
+</script>
+</body>
+</html>
