@@ -58,6 +58,9 @@ button:disabled{opacity:.42;cursor:default}
 .winbar.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
 .winbar label{flex:0 0 92px}.winbar input{text-align:right}
 .winbar button{min-height:40px;font-size:13.5px}
+.instbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 10px 0;font-size:14px}
+.instbar label{font-weight:600}
+select{font:inherit;font-size:16px;min-height:40px;border:1px solid var(--line);border-radius:9px;padding:4px 8px;background:var(--card);color:var(--ink);max-width:100%}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tabs{display:flex;gap:4px;padding:8px 10px 0;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{border:0;background:none;border-radius:0;border-bottom:3px solid transparent;color:var(--mute);font-weight:600;padding:8px 12px;flex:none}
@@ -71,7 +74,7 @@ h2:first-child{margin-top:4px}
 .field{display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .field:last-child{border-bottom:0}
 .field small{display:block;color:var(--mute);font-size:12.5px}
-input[type=number],input[type=text]{font:inherit;font-size:16px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--bg);color:var(--ink)}
+input[type=number],input[type=text],input[type=search]{font:inherit;font-size:16px;width:100%;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--bg);color:var(--ink)}
 input[type=checkbox]{width:26px;height:26px;accent-color:var(--acc);justify-self:end}
 .stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
 .stepper button{padding:0}
@@ -130,6 +133,13 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
    <button id="btnMatch" disabled><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Match</button>
    <button id="btnImg" disabled><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>Save graph</button>
   </nav>
+  <section class="instbar" aria-label="Instrument">
+   <label for="instSel">Serial no.</label>
+   <input type="search" id="instSel" list="instList" autocomplete="off" enterkeyhint="search" style="width:150px;min-height:40px" placeholder="Search serial">
+   <datalist id="instList"></datalist>
+   <span class="muted num" id="instInfo"></span>
+   <label style="margin-left:auto;display:flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" id="czMode" style="width:22px;height:22px"> CZ</label>
+  </section>
   <section class="winbar" aria-label="Match window">
    <span class="wl">Match window <small id="winState">full range</small></span>
    <label><span class="sr">Window minimum</span><input type="number" id="minWin" inputmode="numeric" min="100" max="1999" value="100"></label>
@@ -142,6 +152,7 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
   <input type="file" id="fileInput" hidden>
   <input type="file" id="goldenInput" hidden>
   <input type="file" id="crystalInput" hidden>
+  <input type="file" id="calInput" multiple hidden>
  </div>
  <div class="right">
   <div class="tabs" role="tablist">
@@ -154,7 +165,7 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
   <section class="panel" id="tab-matches">
    <div id="mineralInfo" class="card info" hidden>
     <strong id="mineralName"></strong>
-    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
+    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="prpT" hidden>Garnet</dt><dd id="prp" hidden class="num"></dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
    </div>
    <div class="row" style="justify-content:space-between;margin:12px 0 8px">
     <span class="muted" id="matchCount">No matches yet.</span>
@@ -172,8 +183,8 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
    <h2>Processing</h2>
    <div class="card">
     <label class="field"><span>Auto despike <small>SPC files, when opened</small></span><input type="checkbox" id="despike" checked></label>
-    <label class="field"><span>Moving window half size <small>background removal, 5–300</small></span><input type="number" id="halfW" inputmode="numeric" min="5" max="300" value="20"></label>
-    <div class="field"><span>Move sample spectrum <small>cm⁻¹, −10 to 10</small></span>
+    <label class="field" hidden><span>Moving window half size <small>background removal, 5–300</small></span><input type="number" id="halfW" inputmode="numeric" min="5" max="300" value="20"></label>
+    <div class="field" hidden><span>Move sample spectrum <small>cm⁻¹, −10 to 10</small></span>
      <div class="stepper"><button id="shiftDown" aria-label="Move left">−</button><output id="shiftVal" class="num">0</output><button id="shiftUp" aria-label="Move right">+</button></div></div>
    </div>
    <h2>Specimen</h2>
@@ -197,12 +208,15 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
    </div>
    <h2>Calibration <span class="muted">(applied to SPC files when opened)</span></h2>
    <div class="card">
-    <label class="field"><span>Quartz peak <small>calibrate.txt</small></span><input type="number" id="calQ" step="any" inputmode="decimal"></label>
-    <label class="field"><span>Diamond peak <small>calibrate2.txt</small></span><input type="number" id="calD" step="any" inputmode="decimal"></label>
+    <label class="field"><span>Serial number <small>type to search</small></span><input type="search" id="instSel2" list="instList" autocomplete="off" enterkeyhint="search" placeholder="Search serial"></label>
+    <label class="field"><span>Quartz peak <small><span class="num" id="qName">serial.quartz</span></small></span><input type="number" id="calQ" step="any" inputmode="decimal"></label>
+    <label class="field"><span>Diamond peak <small><span class="num" id="dName">serial.diamond</span></small></span><input type="number" id="calD" step="any" inputmode="decimal"></label>
     <p class="muted num" id="calMC" style="margin:8px 0"></p>
     <div class="grid2"><button id="btnQuartz" disabled>Quartz calibration</button><button id="btnDiamond" disabled>Diamond calibration</button></div>
-    <button id="btnVanilla" style="width:100%;margin-top:8px">Reset calibration to vanilla</button>
-    <p class="muted" style="margin:10px 0 0">Quartz and Diamond calibration store the peak of the open quartz or diamond spectrum. The new calibration applies to the next spectrum you open.</p>
+    <div class="grid2" style="margin-top:8px"><button id="btnImportCal" class="primary">Import calibration files</button><button id="btnSaveCal">Save this instrument's files</button></div>
+    <div class="row" style="margin-top:8px"><input type="text" id="newInst" placeholder="New serial number" autocomplete="off" style="flex:1 1 160px"><button id="btnAddInst">Add instrument</button></div>
+    <div class="grid2" style="margin-top:8px"><button id="btnVanilla">Reset to vanilla</button><button id="btnDelInst">Delete instrument</button></div>
+    <p class="muted" style="margin:10px 0 0">Import picks any number of calibration files at once: <span class="num">serialNumber.cal</span> / <span class="num">.cal2</span> (or cal.txt / cal2.txt), which take priority, and older <span class="num">serialNumber.quartz</span> / <span class="num">.diamond</span> (or calibrate.txt / calibrate2.txt), which are converted and makes one instrument per serial number. Quartz and Diamond calibration store the peak of the open quartz or diamond scan for the selected instrument. Changing instrument reopens an open SPC scan with the new calibration.</p>
    </div>
    <h2>Save files from this spectrum</h2>
    <div class="card"><div class="grid2" id="exports"><span class="muted">Nothing to save yet.</span></div></div>
@@ -254,14 +268,26 @@ const RamanCore = (() => {
   // ---------- calibration (calibrate.txt = quartz, calibrate2.txt = diamond) ----------
   function calibrationFrom(quartz, diamond) {
     const cal = f(quartz), cal2 = f(diamond);
-    const M = f(866 / f(cal2 - cal));
-    const C = f(467 - f(M * cal));
+    // Targets: quartz 464, diamond 1333 cm-1 (median of the RRUFF quartz / diamond spectra in Raman.golden:
+    // 464.1 and 1332.4), the same as the PC version.
+    const M = f(869 / f(cal2 - cal));
+    const C = f(464 - f(M * cal));
     return { quartz: cal, diamond: cal2, M, C };
   }
+  // Old-style values (NNNN.quartz / NNNN.diamond, calibrate.txt / calibrate2.txt) were measured with the old SPC
+  // reader, which paired each amplitude with the frequency two points higher. Same conversion as the PC version:
+  // subtract two Ahura data points (4.479 cm-1 at quartz, 3.412 at diamond); vanilla values stay vanilla.
+  const QUARTZ_TARGET = 464, DIAMOND_TARGET = 1333, OLD_SHIFT_QUARTZ = 4.479, OLD_SHIFT_DIAMOND = 3.412;
+  function convertOldQuartz(v) {
+    if (Math.abs(v - 467) < 0.001 || Math.abs(v - 465) < 0.001 || Math.abs(v - QUARTZ_TARGET) < 0.001) return QUARTZ_TARGET;
+    return v - OLD_SHIFT_QUARTZ;
+  }
+  function convertOldDiamond(v) { return Math.abs(v - DIAMOND_TARGET) < 0.001 ? DIAMOND_TARGET : v - OLD_SHIFT_DIAMOND; }
 
   // ---------- Raman.golden / CrystalInfo.dat ----------
   // Parses the golden file straight from bytes (it is ~10 million lines; splitting it into strings
-  // would exhaust an iPhone's memory). Layout matches GoldenAmp[i, k]: k = 0 is the name line (stays 0).
+  // would exhaust an iPhone's memory). amps[i * STRIDE + j] is mineral i at LOWER + j cm-1, matching how the
+  // PC program writes the file (the PC reader used to store it one place late, a 1 cm-1 shift; fixed).
   function parseGolden(bytes) {
     let s0 = (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) ? 3 : 0;
     if (bytes[s0] === 78 && bytes[s0 + 1] === 65 && bytes[s0 + 2] === 77 && bytes[s0 + 3] === 69 && bytes[s0 + 4] === 35) return parseGoldenNamed(bytes, s0); // "NAME#"
@@ -287,15 +313,15 @@ const RamanCore = (() => {
       const block = Math.floor(line / total), k = line % total;
       if (block < num) {
         if (k === 0) names[block] = dec.decode(bytes.subarray(pos, end));
-        else amps[block * STRIDE + k] = parseNum(bytes, pos, end, line);
+        else amps[block * STRIDE + k - 1] = parseNum(bytes, pos, end, line); // line k after the name is LOWER + k - 1 cm-1
       }
       line++;
       pos = end + (bytes[end] === 13 && bytes[end + 1] === 10 ? 2 : 1);
     }
-    return { num, names, amps };
+    return { num, names, amps, layout: 2 };
   }
   // Newer layout (newRaman.golden): "NAME#  id <tab> laser  Mineral", then LOCALITY=, CHEMISTRY=, optional RI and COLORS
-  // lines, then 1901 amplitudes. Amplitudes go to k = 1..1901 exactly as in the older Raman.golden layout.
+  // lines, then 1901 amplitudes, the first at 100 cm-1.
   function parseGoldenNamed(bytes, s0) {
     const isName = p => bytes[p] === 78 && bytes[p + 1] === 65 && bytes[p + 2] === 77 && bytes[p + 3] === 69 && bytes[p + 4] === 35;
     let num = 0;
@@ -315,7 +341,7 @@ const RamanCore = (() => {
         let q = pos; while (q < end && (bytes[q] === 32 || bytes[q] === 9)) q++;
         const ch = bytes[q];
         if ((ch >= 48 && ch <= 57) || ch === 45 || ch === 43 || ch === 46) {
-          if (k < N) { amps[blk * STRIDE + 1 + k] = parseNum(bytes, pos, end, line); }
+          if (k < N) { amps[blk * STRIDE + k] = parseNum(bytes, pos, end, line); } // k-th value is LOWER + k cm-1
           k++;
         } else {
           const txt = dec.decode(bytes.subarray(pos, end)).trim();
@@ -328,7 +354,7 @@ const RamanCore = (() => {
       pos = end + (bytes[end] === 13 && bytes[end + 1] === 10 ? 2 : 1);
     }
     if (num < 1) throw new Error('No minerals found in this golden file.');
-    return { num, names, amps, crystal: { place, chemistry, extra, lineCount: num, embedded: true } };
+    return { num, names, amps, layout: 2, crystal: { place, chemistry, extra, lineCount: num, embedded: true } };
   }
   function parseNum(b, s, e, line) {
     while (s < e && (b[s] === 32 || b[s] === 9)) s++;
@@ -376,7 +402,8 @@ const RamanCore = (() => {
       highestPeakX: 0, highestPeakY: 0, highestPeakX2: 0, highestPeakY2: 0,
       GarnetPeaksX: new Float32Array(6), GarnetPeaksY: new Float32Array(6),
       PyropePeakX4: 0, PyropePeakY4: 0, GrossularPeakX5: 0, GrossularPeakY5: 0,
-      cal: calibrationFrom(467, 1333), // calibration applied to the open file
+      cal: calibrationFrom(464, 1333), // calibration applied to the open file
+      bgRemoved: false, // Background has been run on the open spectrum (needed for the pyrope band fit)
       cumShift: 0,
       outputs: {},     // files the PC version would have written: name -> text
       peaks: [],       // [x, y] rows of the .peaks file
@@ -415,7 +442,7 @@ const RamanCore = (() => {
     }
     if (i === 0) throw new Error('No data points found in ' + name + '.');
     S.Frequency = F; S.Amplitude = A; S.flattestAmplitude = new Float32Array(4000);
-    S.countFrequencies = i; S.fileName = name; S.isSpc = false; S.cal = cal;
+    S.countFrequencies = i; S.fileName = name; S.isSpc = false; S.cal = cal; S.bgRemoved = false;
     S.cumShift = 0; S.outputs = {}; S.peaks = []; S.newAmp = null; S.results = null; S.MineralMatch = null; S.order = null; S.resort = 0;
     const xs = new Float32Array(i), ys = new Float32Array(i);
     for (let j = 0; j < i; j++) { xs[j] = F[j]; ys[j] = f(100 * A[j]); }
@@ -455,21 +482,29 @@ const RamanCore = (() => {
     const minimumFrequency = LOWER - HALF_WIDTH;
     let countLessThanMin = 0;
     const F = new Float32Array(4000), A = new Float32Array(4000);
-    rf(); for (let l = 0; l < 128; l++) rf();
-    let my = 1, j = 0, count = 0;
-    while (my !== 0) {
-      my = rf();
+    // Read the SPC file by its own layout (same as the PC version's SpcFile.cs): 512-byte header with the number
+    // of points at byte 4 and the exponent at byte 3, npts float frequencies, a 32-byte subfile header, then npts
+    // amplitudes (signed 32-bit integers, or floats when the exponent is 0x80). The old reader skipped one header
+    // word too many and swallowed the first amplitude, so each amplitude sat two points (~5 cm-1) too high.
+    need(512);
+    const npts = dv.getInt32(4, true), fexp = dv.getUint8(3);
+    if (!(npts > 0 && npts <= 100000)) throw new Error(name + ': the SPC header gives an unexpected number of points (' + npts + ').');
+    p = 512;
+    const X = new Float32Array(npts), Y = new Float32Array(npts);
+    for (let i = 0; i < npts; i++) X[i] = rf();
+    need(32); p += 32;
+    for (let i = 0; i < npts; i++) { need(4); Y[i] = fexp === 0x80 ? dv.getFloat32(p, true) : dv.getInt32(p, true); p += 4; }
+    let j = 0, count = 0;
+    for (let i = 0; i < npts; i++) {
+      const my = X[i];
       if (my < minimumFrequency) countLessThanMin++;
       if (my > minimumFrequency && my < HIGHER + HALF_WIDTH) {
         if (j >= 3000) throw new Error(name + ' has more than 3000 points.');
-        F[j] = my; j++; count++;
+        F[j] = my; A[j] = Y[i]; j++; count++;
       }
     }
-    let zero = 0;
-    while (zero === 0) zero = ru();
-    for (j = 0; j < countLessThanMin - 3; j++) ru();
     let ave = 0;
-    for (j = 0; j < count; j++) { A[j] = ru(); ave = f(ave + f(A[j] / count)); }
+    for (j = 0; j < count; j++) ave = f(ave + f(A[j] / count));
     for (let k = 0; k < count; k++) F[k] = f(f(F[k] * cal.M) + cal.C);
 
     let sq = 0;
@@ -477,7 +512,7 @@ const RamanCore = (() => {
     const stdev = f(Math.sqrt(sq));
 
     S.Frequency = F; S.Amplitude = A; S.flattestAmplitude = new Float32Array(4000);
-    S.countFrequencies = count; S.fileName = name; S.isSpc = true; S.cal = cal;
+    S.countFrequencies = count; S.fileName = name; S.isSpc = true; S.cal = cal; S.bgRemoved = false;
     S.cumShift = 0; S.outputs = {}; S.peaks = []; S.newAmp = null; S.results = null; S.MineralMatch = null; S.order = null; S.resort = 0;
     resetPeaks(S);
     const fA = new Float32Array(3000);
@@ -512,23 +547,54 @@ const RamanCore = (() => {
   function base(name) { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(0, i) : name; }
 
   // Remove Background and Normalize — removeBackgroundToolStripMenuItem1_Click
-  function removeBackground(S, halfWidth) {
+  // Asymmetric least squares baseline (Eilers & Boelens), same as the PC version's BaselineTools.cs.
+  // The second-difference system is pentadiagonal, so it is solved directly by a banded LDL^T factorisation.
+  function alsBaseline(y, n, lambda = 1e6, p = 0.01, iterations = 10) {
+    const dd0 = new Float64Array(n).fill(6), dd1 = new Float64Array(n - 1).fill(-4);
+    dd0[0] = dd0[n - 1] = 1; dd0[1] = dd0[n - 2] = 5; dd1[0] = dd1[n - 2] = -2;
+    const w = new Float64Array(n).fill(1), z = new Float64Array(n), d = new Float64Array(n),
+          l1 = new Float64Array(n), l2 = new Float64Array(n), u = new Float64Array(n);
+    for (let it = 0; it < iterations; it++) {
+      for (let i = 0; i < n; i++) {
+        let a = w[i] + lambda * dd0[i];
+        if (i >= 1) a -= d[i - 1] * l1[i - 1] * l1[i - 1];
+        if (i >= 2) a -= d[i - 2] * l2[i - 2] * l2[i - 2];
+        d[i] = a;
+        if (i < n - 1) { let b = lambda * dd1[i]; if (i >= 1) b -= d[i - 1] * l1[i - 1] * l2[i - 1]; l1[i] = b / d[i]; }
+        if (i < n - 2) l2[i] = lambda / d[i];
+      }
+      for (let i = 0; i < n; i++) { let r = w[i] * y[i]; if (i >= 1) r -= l1[i - 1] * u[i - 1]; if (i >= 2) r -= l2[i - 2] * u[i - 2]; u[i] = r; }
+      for (let i = n - 1; i >= 0; i--) { let v = u[i] / d[i]; if (i < n - 1) v -= l1[i] * z[i + 1]; if (i < n - 2) v -= l2[i] * z[i + 2]; z[i] = v; }
+      for (let i = 0; i < n; i++) w[i] = y[i] > z[i] ? p : 1 - p;
+    }
+    return z;
+  }
+
+  // Remove Background: moving median + local minimum (default), or the ALS baseline in CZ mode, which keeps
+  // broad bands (cubic zirconia) instead of splitting them into narrow peaks.
+  function removeBackground(S, halfWidth, useAls) {
     const cnt = S.countFrequencies;
     if (cnt === 0) return false;
     const A = S.Amplitude, F = S.Frequency, flat = S.flattestAmplitude;
-    const W = 2 * halfWidth + 1;
-    const part1 = new Float32Array(4000);
-    const arr = new Float32Array(W);
-    for (let i = halfWidth; i < cnt - halfWidth; i++) {
-      for (let j = 0; j < W; j++) arr[j] = A[i + j - halfWidth];
-      arr.sort();
-      part1[i] = f(A[i] - arr[halfWidth + 1]);
+    if (useAls && cnt >= 5) {
+      const z = alsBaseline(A, cnt);
+      for (let i = 0; i < cnt; i++) { const v = f(A[i] - f(z[i])); flat[i] = v > 0 ? v : 0; }
+    } else {
+      const W = 2 * halfWidth + 1;
+      const part1 = new Float32Array(4000);
+      const arr = new Float32Array(W);
+      for (let i = halfWidth; i < cnt - halfWidth; i++) {
+        for (let j = 0; j < W; j++) arr[j] = A[i + j - halfWidth];
+        arr.sort();
+        part1[i] = f(A[i] - arr[halfWidth + 1]);
+      }
+      for (let i = 10; i < cnt - 10; i++) {
+        let lm = part1[i];
+        for (let j = 0; j < 21; j++) if (part1[i + j - 10] < lm) lm = part1[i + j - 10];
+        flat[i] = f(part1[i] - lm);
+      }
     }
-    for (let i = 10; i < cnt - 10; i++) {
-      let lm = part1[i];
-      for (let j = 0; j < 21; j++) if (part1[i + j - 10] < lm) lm = part1[i + j - 10];
-      flat[i] = f(part1[i] - lm);
-    }
+    S.bgRemoved = true;
     const xs = [], ys = [], fsv = [];
     for (let j = halfWidth; j < cnt - halfWidth; j++) {
       xs.push(F[j]); ys.push(f(100 * flat[j]));
@@ -618,9 +684,17 @@ const RamanCore = (() => {
     const full = minWindow === LOWER && maxWindow === HIGHER;
     const j0 = full ? 0 : minWindow - LOWER, j1 = full ? N : maxWindow - LOWER + 1;
     for (let i = 0; i < num; i++) {
-      let dot = 0;
       const row = i * STRIDE;
-      for (let j = j0; j < j1; j++) dot = f(dot + f(newAmp[j] * G[row + j]));
+      // Best dot product over small shifts, as in the PC version: +/-30 cm-1 for cubic zirconia (its bands move
+      // with the stabilizer and dopants), +/-4 cm-1 for everything else (calibration drift).
+      const maxLag = /zirconia/i.test(db.names[i] || '') ? 30 : 4;
+      let dot = -Infinity;
+      for (let lag = -maxLag; lag <= maxLag; lag++) {
+        let d = 0;
+        const a = Math.max(j0, -lag), b = Math.min(j1, N - lag);
+        for (let j = a; j < b; j++) d = f(d + f(newAmp[j] * G[row + j + lag]));
+        if (d > dot) dot = d;
+      }
       dot = f(dot / 1000000); dot = f(Math.sqrt(dot)); dot = f(dot * 1000);
       results[i] = dot;
       MineralMatch[i] = nfmt(dot, 2) + '  ' + db.names[i];
@@ -658,6 +732,43 @@ const RamanCore = (() => {
   function quartzCalibrationValue(S) { return f(f(S.highestPeakX - S.cal.C) / S.cal.M); }
   function diamondCalibrationValue(S) { return f(f(S.highestPeakX2 - S.cal.C) / S.cal.M); }
 
+  // Garnet composition notes, the same formulas as the PC version:
+  //  % Pyrope (Almandine / Spessartine / Pyrope match) = (band top x 0.044 - 27.644) x 100, where the band top is the
+  //    highest point between 618 and 650 cm-1 of the background-removed spectrum, refined between data points with a
+  //    parabola through it and its two neighbours.
+  //  % Grossular (Grossular / Andradite match) = (GarnetPeaksX[4] x 0.0304 - 15.695) x 100; above 50 % the strongest
+  //    point between 535 and 550 cm-1 of the matched (resampled) spectrum is used instead.
+  function pyropeBandTop(S) {
+    if (!S.bgRemoved) return null;
+    const F = S.Frequency, A = S.Amplitude, n = S.countFrequencies;
+    let best = -1;
+    for (let j = 1; j < n - 1; j++) if (F[j] >= 618 && F[j] <= 650 && (best < 0 || A[j] > A[best])) best = j;
+    if (best < 1) return null;
+    const x0 = F[best - 1], x1 = F[best], x2 = F[best + 1], y0 = A[best - 1], y1 = A[best], y2 = A[best + 1];
+    if (y1 < y0 || y1 < y2) return x1;                       // highest point at the window edge: use it as it is
+    const den = (x1 - x0) * (y1 - y2) - (x1 - x2) * (y1 - y0);
+    if (den === 0) return x1;
+    const num = (x1 - x0) * (x1 - x0) * (y1 - y2) - (x1 - x2) * (x1 - x2) * (y1 - y0);
+    return Math.min(x2, Math.max(x0, x1 - 0.5 * num / den));
+  }
+  function compositionEstimate(S, mineralName) {
+    if (/Almandine|Spessart|Pyrope/i.test(mineralName)) {
+      const top = pyropeBandTop(S);
+      if (top == null) return { kind: 'pyrope', text: 'Calculated Pyrope: run Background first' };
+      return { kind: 'pyrope', text: Math.round(100 * (0.044 * top - 27.644)) + '% calculated Pyrope (band top at ' + top.toFixed(1) + ' cm⁻¹)' };
+    }
+    if (/Grossular|Andradite/i.test(mineralName)) {
+      if (!S.GarnetPeaksX[4]) return { kind: 'grossular', text: 'Calculated Grossular: no peak found between 510 and 560 cm⁻¹' };
+      let g = 100 * (0.0304 * S.GarnetPeaksX[4] - 15.695);
+      if (g > 50 && S.newAmp) {
+        let px = 535, py = 0;
+        for (let k = 535; k < 551; k++) if (S.newAmp[k - LOWER] > py) { py = S.newAmp[k - LOWER]; px = k; }
+        g = 100 * (0.0304 * px - 15.695);
+      }
+      return { kind: 'grossular', text: Math.round(g) + '% calculated Grossular' };
+    }
+    return null;
+  }
   function calcic(S) {
     return f(S.GarnetPeaksY[5] / S.GarnetPeaksY[1]) > 2.1
       ? 'Garnet is non-Calcic. (<50% Ca in X-site)' : 'Garnet is Calcic. (>50% Ca in X-site)';
@@ -685,7 +796,8 @@ const RamanCore = (() => {
 
   return { LOWER, HIGHER, N, STRIDE, fstr, nfmt, calibrationFrom, parseGolden, parseCrystalInfo, createSession,
     openText, openSpc, removeBackground, removeSpikes, shiftSample, match, listItems, toggleResort, selectMineral,
-    quartzCalibrationValue, diamondCalibrationValue, calcic, chemistry, base };
+    quartzCalibrationValue, diamondCalibrationValue, compositionEstimate, calcic, chemistry, base,
+    convertOldQuartz, convertOldDiamond, QUARTZ_TARGET, DIAMOND_TARGET, OLD_SHIFT_QUARTZ, OLD_SHIFT_DIAMOND };
 })();
 if (typeof module !== 'undefined') module.exports = RamanCore;
 
@@ -731,7 +843,23 @@ function fixWindow(changed) {
   $('minWin').value = mn; $('maxWin').value = mx;
 }
 const saved = LS.get('settings', null);
-if (saved) { $('minWin').value = saved.minWindow; $('maxWin').value = saved.maxWindow; $('renorm').checked = saved.renormalize; $('despike').checked = saved.autoDespike; $('halfW').value = saved.halfWidth; }
+if (saved) { $('minWin').value = saved.minWindow; $('maxWin').value = saved.maxWindow; $('renorm').checked = saved.renormalize; $('despike').checked = saved.autoDespike; }
+$('halfW').value = 20; // hidden, as on the PC: the moving median always uses half size 20
+
+// CZ mode, like the PC's CZ checkbox: ALS background, match only 150-800 cm-1, renormalize inside that window.
+// Turning it on saves the window settings; turning it off puts them back.
+$('czMode').checked = LS.get('czMode', false);
+$('czMode').addEventListener('change', () => {
+  if ($('czMode').checked) {
+    LS.set('czPrev', { minWindow: settings().minWindow, maxWindow: settings().maxWindow, renormalize: $('renorm').checked });
+    $('minWin').value = 150; $('maxWin').value = 800; $('renorm').checked = true;
+  } else {
+    const pv = LS.get('czPrev', { minWindow: 100, maxWindow: 2000, renormalize: true });
+    $('minWin').value = pv.minWindow; $('maxWin').value = pv.maxWindow; $('renorm').checked = pv.renormalize;
+  }
+  LS.set('czMode', $('czMode').checked); LS.set('settings', settings()); winUI(); render();
+  if (S.countFrequencies) busyFlash('CZ mode ' + ($('czMode').checked ? 'on' : 'off') + ': tap Background, then Match');
+});
 for (const id of ['minWin', 'maxWin', 'halfW']) $(id).addEventListener('change', () => {
   if (id === 'minWin') fixWindow('min'); else if (id === 'maxWin') fixWindow('max'); else $(id).value = clampInt($(id), Number($(id).min), Number($(id).max));
   LS.set('settings', settings()); winUI(); render();
@@ -753,16 +881,110 @@ $('winZoom').onclick = () => {
 };
 for (const id of ['renorm', 'despike']) $(id).addEventListener('change', () => LS.set('settings', settings()));
 
-// ---------- calibration ----------
-let calib = LS.get('calibration', { quartz: 467.351, diamond: 1335.735 }); // this spectrometer's calibrate.txt / calibrate2.txt
+// ---------- calibration: one quartz/diamond pair per instrument (serial number) ----------
+let insts = LS.get('instruments', null), active = LS.get('activeInstrument', null);
+if (!insts) { const old = LS.get('calibration', null); insts = { 'Default': old || { quartz: 467.351, diamond: 1335.735 } }; active = 'Default'; }
+// Calibration values are now new-style (cal.txt / NNNN.cal, measured with the fixed SPC reader). Values stored
+// by earlier versions of this app were old-style, so convert them once, as the PC does with calibrate.txt.
+if (LS.get('calVersion', 1) < 2) {
+  for (const n of Object.keys(insts)) insts[n] = { quartz: R.convertOldQuartz(insts[n].quartz), diamond: R.convertOldDiamond(insts[n].diamond) };
+  LS.set('calVersion', 2); LS.set('instruments', insts); if (active) LS.set('activeInstrument', active);
+}
+if (!insts[active]) active = Object.keys(insts)[0];
+let calib = insts[active];
+const saveInsts = () => { LS.set('instruments', insts); LS.set('activeInstrument', active); };
+function fillSelects() {
+  const names = Object.keys(insts).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
+  $('instList').innerHTML = names.map(n => '<option value="' + String(n).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';') + '"></option>').join('');
+  for (const id of ['instSel', 'instSel2']) if (document.activeElement !== $(id)) $(id).value = active;
+}
 function showCal() {
+  calib = insts[active];
   $('calQ').value = R.fstr(Math.fround(calib.quartz)); $('calD').value = R.fstr(Math.fround(calib.diamond));
   const c = R.calibrationFrom(calib.quartz, calib.diamond);
   $('calMC').textContent = 'qz= ' + R.fstr(c.quartz) + '  Diamond= ' + R.fstr(c.diamond) + '  M= ' + R.fstr(c.M) + '  C= ' + R.fstr(c.C);
+  $('instInfo').textContent = 'qz ' + R.fstr(c.quartz) + ' · diamond ' + R.fstr(c.diamond);
+  $('qName').textContent = active + '.cal'; $('dName').textContent = active + '.cal2';
+  $('btnDelInst').disabled = Object.keys(insts).length < 2;
+  fillSelects();
 }
-function setCal(q, d) { calib = { quartz: q, diamond: d }; LS.set('calibration', calib); showCal(); }
+function setCal(q, d) { insts[active] = { quartz: q, diamond: d }; saveInsts(); showCal(); }
 $('calQ').addEventListener('change', () => { const v = Number($('calQ').value); if (Number.isFinite(v) && v !== calib.diamond) setCal(v, calib.diamond); else showCal(); });
 $('calD').addEventListener('change', () => { const v = Number($('calD').value); if (Number.isFinite(v) && v !== calib.quartz) setCal(calib.quartz, v); else showCal(); });
+async function chooseInstrument(name) {
+  if (!insts[name] || name === active) return;
+  active = name; saveInsts(); showCal();
+  if (S.isSpc && lastOpened) { await openFromSaved(); busyFlash('Reopened ' + S.fileName + ' with instrument ' + active); }
+}
+async function searchSerial(el) {
+  const q = el.value.trim(); if (!q || q === active) { el.value = active; return; }
+  const names = Object.keys(insts);
+  const hit = names.find(n => n === q) || names.find(n => n.toLowerCase() === q.toLowerCase());
+  if (hit) return chooseInstrument(hit);
+  const near = names.filter(n => n.toLowerCase().includes(q.toLowerCase()));
+  if (near.length === 1) return chooseInstrument(near[0]);
+  el.value = active;
+  const pick = await dialog('Serial number "' + q + '" is not on this phone.' + (near.length ? '\n\nSimilar: ' + near.slice(0, 12).join(', ') : '') +
+    '\n\nImport its calibration files on the Files tab, or add it now with vanilla values (464 / 1333) to calibrate here.', 'Serial number', ['Cancel', 'Add ' + q]);
+  if (pick !== 'Cancel') { insts[q] = { quartz: 464, diamond: 1333 }; saveInsts(); await chooseInstrument(q); showCal(); }
+}
+for (const id of ['instSel', 'instSel2']) {
+  $(id).addEventListener('change', e => run(() => searchSerial(e.target)));
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+}
+$('btnAddInst').onclick = () => run(async () => {
+  const n = $('newInst').value.trim(); if (!n) { $('newInst').focus(); return; }
+  if (!insts[n]) insts[n] = { quartz: 464, diamond: 1333 };
+  $('newInst').value = ''; await chooseInstrument(n); saveInsts(); showCal();
+});
+$('btnDelInst').onclick = () => run(async () => {
+  if (Object.keys(insts).length < 2) return;
+  if (await dialog('Delete instrument ' + active + ' and its calibration from this phone?', 'Delete instrument', ['Cancel', 'Delete']) !== 'Delete') return;
+  delete insts[active]; active = Object.keys(insts)[0]; saveInsts(); showCal();
+});
+$('btnImportCal').onclick = () => run(async () => {
+  const input = $('calInput'); input.value = '';
+  const files = await new Promise(res => { input.onchange = () => res([...input.files]); input.click(); });
+  if (!files.length) return;
+  // Same priority as the PC version: new-style NNNN.cal / NNNN.cal2 (and cal.txt / cal2.txt) first; old-style
+  // NNNN.quartz / NNNN.diamond (and calibrate.txt / calibrate2.txt) only where no new-style value is given, converted.
+  const found = {}, skipped = [];
+  for (const f of files) {
+    let m, serial, kind, isNew;
+    if ((m = f.name.match(/^(.*)\.(cal|cal2)$/i))) { serial = m[1]; kind = m[2].toLowerCase() === 'cal' ? 'quartz' : 'diamond'; isNew = true; }
+    else if ((m = f.name.match(/^(.*)\.(quartz|diamond)$/i))) { serial = m[1]; kind = m[2].toLowerCase(); isNew = false; }
+    else if (/^cal\.txt$/i.test(f.name)) { serial = 'calibrate'; kind = 'quartz'; isNew = true; }
+    else if (/^cal2\.txt$/i.test(f.name)) { serial = 'calibrate'; kind = 'diamond'; isNew = true; }
+    else if (/^calibrate\.txt$/i.test(f.name)) { serial = 'calibrate'; kind = 'quartz'; isNew = false; }
+    else if (/^calibrate2\.txt$/i.test(f.name)) { serial = 'calibrate'; kind = 'diamond'; isNew = false; }
+    else { skipped.push(f.name); continue; }
+    const v = parseFloat((await f.text()).trim().split(/\s+/)[0]);
+    if (!Number.isFinite(v)) { skipped.push(f.name); continue; }
+    const e = (found[serial] = found[serial] || {});
+    if (isNew) e[kind + 'New'] = v; else e[kind + 'Old'] = v;
+  }
+  for (const n of Object.keys(found)) {
+    const e = found[n];
+    e.quartz = e.quartzNew != null ? e.quartzNew : e.quartzOld != null ? R.convertOldQuartz(e.quartzOld) : null;
+    e.diamond = e.diamondNew != null ? e.diamondNew : e.diamondOld != null ? R.convertOldDiamond(e.diamondOld) : null;
+  }
+  const names = Object.keys(found).filter(n => found[n].quartz != null || found[n].diamond != null);
+  for (const n of names) insts[n] = { quartz: found[n].quartz ?? (insts[n] ? insts[n].quartz : 464), diamond: found[n].diamond ?? (insts[n] ? insts[n].diamond : 1333) };
+  const half = names.filter(n => found[n].quartz == null || found[n].diamond == null);
+  saveInsts();
+  if (names.length) await chooseInstrument(names.includes(active) ? active : names[0]);
+  showCal();
+  await dialog('Imported ' + names.length + ' instrument' + (names.length === 1 ? '' : 's') + (names.length ? ': ' + names.join(', ') : '') + '.' +
+    (half.length ? '\n\nOnly one of the two files was found for: ' + half.join(', ') + ' (the other value was kept or set to vanilla).' : '') +
+    (skipped.length ? '\n\nNot calibration files, skipped: ' + skipped.join(', ') : ''));
+});
+$('btnSaveCal').onclick = () => run(async () => {
+  // New-style files, plus old-style ones so the PC's Switch Serial Number of Ahura can pick this instrument.
+  await saveFile(active + '.cal', R.fstr(Math.fround(calib.quartz)), 'text/plain');
+  await saveFile(active + '.cal2', R.fstr(Math.fround(calib.diamond)), 'text/plain');
+  await saveFile(active + '.quartz', R.fstr(Math.fround(calib.quartz + R.OLD_SHIFT_QUARTZ)), 'text/plain');
+  await saveFile(active + '.diamond', R.fstr(Math.fround(calib.diamond + R.OLD_SHIFT_DIAMOND)), 'text/plain');
+});
 showCal();
 
 // ---------- chart ----------
@@ -872,7 +1094,7 @@ $('specimen').addEventListener('input', () => { render(); });
 // ---------- UI state ----------
 function refresh() {
   const open = S.countFrequencies > 0;
-  $('fileName').textContent = open ? S.fileName : 'No spectrum open';
+  $('fileName').textContent = open ? S.fileName + (S.isSpc ? ' · ' + S.instrument : '') : 'No spectrum open';
   $('btnBg').disabled = !open; $('btnMatch').disabled = !open; $('btnImg').disabled = !open;
   $('btnQuartz').disabled = !open; $('btnDiamond').disabled = !open;
   $('btnResort').disabled = !S.MineralMatch;
@@ -916,6 +1138,9 @@ function selectItem(i) {
   $('mineralName').textContent = DB.names[items[i].mineral].split('\t').join('  ');
   $('locale').textContent = info.place || '—'; $('chem').textContent = info.chemistry || '—';
   $('extra').textContent = (info.extra || '').replace(/\t+/g, '  '); $('extra').hidden = $('extraT').hidden = !info.extra;
+  const est = R.compositionEstimate(S, DB.names[items[i].mineral].split('\t')[0]);
+  $('prp').hidden = $('prpT').hidden = !est;
+  if (est) $('prp').textContent = est.text;
   render(); readout();
 }
 
@@ -927,18 +1152,24 @@ const showTab = name => document.querySelector('[data-tab=' + name + ']').click(
 
 // ---------- files in ----------
 function pick(input) { return new Promise(res => { input.value = ''; input.onchange = () => res(input.files[0] || null); input.click(); }); }
+let lastOpened = null;
+async function openFromSaved() {
+  const st = settings(), cal = R.calibrationFrom(calib.quartz, calib.diamond), f = lastOpened;
+  if (f.spc) { const r = R.openSpc(S, f.name, f.data.slice(0), cal, st); if (r.stdevZero) await dialog('0'); }
+  else R.openText(S, f.name, f.data, cal);
+  S.instrument = active;
+  items = []; selected = -1; view = null; cursorX = null;
+  $('mineralInfo').hidden = true; renderList(); refresh(); readout();
+}
 $('btnOpen').onclick = () => run(async () => {
   const file = await pick($('fileInput')); if (!file) return;
   busy('Reading ' + file.name + '…'); await paint();
-  const st = settings(), cal = R.calibrationFrom(calib.quartz, calib.diamond);
-  if (/\.spc$/i.test(file.name)) {
-    const r = R.openSpc(S, file.name, await file.arrayBuffer(), cal, st);
-    if (r.stdevZero) await dialog('0');
-  } else R.openText(S, file.name, await file.text(), cal);
-  items = []; selected = -1; view = null; cursorX = null; $('specimen').value = '';
-  $('mineralInfo').hidden = true; renderList(); busy(); refresh(); readout();
+  const spc = /\.spc$/i.test(file.name);
+  lastOpened = { name: file.name, spc, data: spc ? await file.arrayBuffer() : await file.text() };
+  await openFromSaved();
+  $('specimen').value = ''; busy(); refresh();
 });
-$('btnBg').onclick = () => run(async () => { R.removeBackground(S, settings().halfWidth); view = null; refresh(); });
+$('btnBg').onclick = () => run(async () => { R.removeBackground(S, settings().halfWidth, $('czMode').checked); view = null; refresh(); if (selected >= 0) selectItem(selected); });
 function busyFlash(t) { busy(t); clearTimeout(busyFlash.t); busyFlash.t = setTimeout(() => busy(), 1800); }
 $('btnMatch').onclick = () => run(async () => {
   if (!DB) { await dialog('Load the mineral database (Raman.golden) on the Files tab first.'); showTab('files'); return; }
@@ -962,7 +1193,7 @@ $('btnGolden').onclick = () => run(async () => {
   if (db.crystal) { CRYSTAL = db.crystal; await idbDel('crystal'); }
   refresh();
   busy('Saving the database on this phone…'); await paint();
-  const ok = await idbSet('golden', { num: db.num, names: db.names, amps: db.amps.buffer, crystal: db.crystal || null });
+  const ok = await idbSet('golden', { num: db.num, names: db.names, amps: db.amps.buffer, crystal: db.crystal || null, layout: 2 });
   if (CRYSTAL && !CRYSTAL.embedded) CRYSTAL = Object.assign(R.parseCrystalInfo(CRYSTAL.text, DB.num), { text: CRYSTAL.text });
   busy(); refresh();
   if (!ok) await dialog('The database is loaded, but this browser would not keep it, so it will need loading again next time.');
@@ -976,9 +1207,9 @@ $('btnCrystal').onclick = () => run(async () => {
 });
 
 // calibration
-$('btnQuartz').onclick = () => run(async () => { setCal(R.quartzCalibrationValue(S), calib.diamond); await dialog('Quartz peak saved as ' + R.fstr(Math.fround(calib.quartz)) + '. It applies to the next spectrum you open.'); });
-$('btnDiamond').onclick = () => run(async () => { setCal(calib.quartz, R.diamondCalibrationValue(S)); await dialog('Diamond peak saved as ' + R.fstr(Math.fround(calib.diamond)) + '. It applies to the next spectrum you open.'); });
-$('btnVanilla').onclick = () => run(async () => { setCal(467, 1333); await dialog('Calibration reset to quartz 467.0 and diamond 1333.0.'); });
+$('btnQuartz').onclick = () => run(async () => { setCal(R.quartzCalibrationValue(S), calib.diamond); await dialog('Quartz peak for ' + active + ' saved as ' + R.fstr(Math.fround(calib.quartz)) + '. It applies to the next SPC scan you open.'); });
+$('btnDiamond').onclick = () => run(async () => { setCal(calib.quartz, R.diamondCalibrationValue(S)); await dialog('Diamond peak for ' + active + ' saved as ' + R.fstr(Math.fround(calib.diamond)) + '. It applies to the next SPC scan you open.'); });
+$('btnVanilla').onclick = () => run(async () => { setCal(464, 1333); await dialog('Instrument ' + active + ' reset to quartz 464.0 and diamond 1333.0 (no correction).'); });
 
 // ---------- saving files ----------
 let downloads = null;
@@ -1007,7 +1238,11 @@ $('btnImg').onclick = () => run(async () => {
 // ---------- start-up ----------
 (async () => {
   const g = await idbGet('golden');
-  if (g && g.num) { DB = { num: g.num, names: g.names, amps: new Float32Array(g.amps), crystal: g.crystal || null }; if (g.crystal) CRYSTAL = g.crystal; }
+  if (g && g.num) {
+    let amps = new Float32Array(g.amps);
+    if (g.layout !== 2) { amps = amps.slice(1); const fixed = new Float32Array(amps.length + 1); fixed.set(amps); amps = fixed; idbSet('golden', { ...g, amps: amps.buffer, layout: 2 }); } // saved before the 1 cm-1 fix
+    DB = { num: g.num, names: g.names, amps, crystal: g.crystal || null }; if (g.crystal) CRYSTAL = g.crystal;
+  }
   const ct = await idbGet('crystal');
   if (typeof ct === 'string' && !CRYSTAL) CRYSTAL = Object.assign(R.parseCrystalInfo(ct, DB ? DB.num : undefined), { text: ct });
   refresh();

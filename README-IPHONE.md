@@ -21,8 +21,10 @@ visit it runs offline.
 1. Copy `newRaman.golden` (or `Raman.golden` + `CrystalInfo.dat`) to iCloud Drive or the phone.
 2. In the app: **Files** tab → **Load golden file**. It takes a few seconds and is kept on the
    phone, so this is needed only once.
-3. Calibration starts at this spectrometer's values (quartz 467.351, diamond 1335.735, from
-   `calibrate.txt` and `calibrate2.txt`). Change them on the Files tab if you recalibrate on the PC.
+3. Calibration: on the Files tab, **Import calibration files** takes `serialNumber.cal` / `.cal2` (or `cal.txt` /
+   `cal2.txt`) from the PC, which come first, and older `serialNumber.quartz` / `.diamond` (or `calibrate.txt` /
+   `calibrate2.txt`), which are converted for the fixed SPC reader, exactly as on the PC. Targets: quartz 464,
+   diamond 1333 cm-1. Calibration stored by earlier versions of this app is converted once, automatically.
 
 Spectra (`.spc`, `.csv`, `.txt`, `.fsv`, `.rruff`) are opened with **Open**, from iCloud Drive,
 the phone, or email attachments saved to Files.
@@ -43,7 +45,19 @@ to 100–2000.
 - Fixed: the "renormalize inside window" sum covered the wrong range when the window minimum was
   above 100 (and nothing at all for narrow windows above about 1050 cm-1). Rankings are unchanged where
   the PC version worked, but scores in a narrowed window can differ from the PC.
-- The garnet Calcic and Chemistry calculations are not included.
+- The garnet Calcic and Chemistry commands are not included; instead the match details show
+  "NN% calculated Pyrope" (Almandine, Spessartine or Pyrope match, after Background) or
+  "NN% calculated Grossular" (Grossular or Andradite match), with the PC version's formulas.
+
+## Changes of 15 Dec 2026 (same as the PC version)
+
+- SPC files are read by their own layout: the old reader paired each amplitude with the frequency two
+  points higher (about 5 cm-1). Recalibrate, or import the PC's new `.cal` / `.cal2` files.
+- **CZ** switch (next to the serial number): ALS background, match window 150–800 cm-1, renormalize inside
+  it; turning it off restores the earlier window.
+- Matching allows small shifts: ±30 cm-1 for cubic zirconia entries, ±4 cm-1 for everything else.
+- Moving window half size and Move sample spectrum are hidden (half size fixed at 20), as on the PC.
+- Reload `newRaman.golden` on the Files tab to get the two new cubic zirconia references (R110112, X080012).
 
 - Reads the newer `newRaman.golden` layout (NAME#/LOCALITY=/CHEMISTRY= blocks) as well as the
   original `Raman.golden` + `CrystalInfo.dat`.
