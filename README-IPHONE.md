@@ -61,3 +61,14 @@ to 100–2000.
 
 - Reads the newer `newRaman.golden` layout (NAME#/LOCALITY=/CHEMISTRY= blocks) as well as the
   original `Raman.golden` + `CrystalInfo.dat`.
+
+## Changes of 16 Dec 2026
+
+- Olivine (Forsterite/Fayalite match): % calculated forsterite from the ~838-857 cm-1 band (Breitenfeld et al. 2018).
+- Plagioclase (Albite...Anorthite match): calculated An from the 478/507 cm-1 band pair and the 507 band width (Bersani et al. 2018).
+- Both need Background first. The "Garnet" line under the match is now "Composition". Cache raman-v3.
+- Plagioclase now uses a two-band fit (the ~485 band of calcic plagioclase is only a shoulder at Ahura resolution) and removes the Ahura line width (8.8 cm-1) from the 507 band width for .spc files. Olivine: below Fo 50 is reported as outside the calibration.
+- Carbonates (calcite, dolomite, ankerite, magnesite, siderite): Mg# from the ~280-331 cm-1 band (line fitted to Kim et al. 2021 Table 1). Cache raman-v4.
+- Grossular: fitted top of the 510-556 cm-1 band (replaces the switch above 50%); when two bands are there (orientation), the one agreeing with the ~820 band is used; note when over 100%. Cache raman-v5.
+- Calibration: band centres are fitted (not the highest data point); diamond target is now 1332.5 cm-1 (was 1333; a stored 1333 is read as the old vanilla value). Cache raman-v9.
+- Database chemistry is shown with real subscripts and superscripts (RRUFF _..._ and ^...^). Cache raman-v10.

@@ -165,7 +165,7 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
   <section class="panel" id="tab-matches">
    <div id="mineralInfo" class="card info" hidden>
     <strong id="mineralName"></strong>
-    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="prpT" hidden>Garnet</dt><dd id="prp" hidden class="num"></dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
+    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="prpT" hidden>Composition</dt><dd id="prp" hidden class="num"></dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
    </div>
    <div class="row" style="justify-content:space-between;margin:12px 0 8px">
     <span class="muted" id="matchCount">No matches yet.</span>
@@ -216,7 +216,9 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
     <div class="grid2" style="margin-top:8px"><button id="btnImportCal" class="primary">Import calibration files</button><button id="btnSaveCal">Save this instrument's files</button></div>
     <div class="row" style="margin-top:8px"><input type="text" id="newInst" placeholder="New serial number" autocomplete="off" style="flex:1 1 160px"><button id="btnAddInst">Add instrument</button></div>
     <div class="grid2" style="margin-top:8px"><button id="btnVanilla">Reset to vanilla</button><button id="btnDelInst">Delete instrument</button></div>
-    <p class="muted" style="margin:10px 0 0">Import picks any number of calibration files at once: <span class="num">serialNumber.cal</span> / <span class="num">.cal2</span> (or cal.txt / cal2.txt), which take priority, and older <span class="num">serialNumber.quartz</span> / <span class="num">.diamond</span> (or calibrate.txt / calibrate2.txt), which are converted and makes one instrument per serial number. Quartz and Diamond calibration store the peak of the open quartz or diamond scan for the selected instrument. Changing instrument reopens an open SPC scan with the new calibration.</p>
+    <div class="grid2" style="margin-top:8px"><button id="btnExportAll">Export all (zip)</button><button id="btnShowAll">Show all values</button></div>
+    <div id="allInsts" class="num" hidden style="margin-top:8px;max-height:260px;overflow:auto"></div>
+    <p class="muted" style="margin:10px 0 0">Import picks any number of calibration files at once: <span class="num">serialNumber.cal</span> / <span class="num">.cal2</span> (or cal.txt / cal2.txt), which take priority, and older <span class="num">serialNumber.quartz</span> / <span class="num">.diamond</span> (or calibrate.txt / calibrate2.txt), which are converted and makes one instrument per serial number. A .zip made by Export all (or any zip of such files) can be imported too. Export all saves every instrument as NNNN.cal / .cal2 / .quartz / .diamond in one zip, to unzip into the PC program's bin\Debug folder or import on another phone or browser. Quartz and Diamond calibration store the peak of the open quartz or diamond scan for the selected instrument. Changing instrument reopens an open SPC scan with the new calibration.</p>
    </div>
    <h2>Save files from this spectrum</h2>
    <div class="card"><div class="grid2" id="exports"><span class="muted">Nothing to save yet.</span></div></div>
@@ -268,21 +270,23 @@ const RamanCore = (() => {
   // ---------- calibration (calibrate.txt = quartz, calibrate2.txt = diamond) ----------
   function calibrationFrom(quartz, diamond) {
     const cal = f(quartz), cal2 = f(diamond);
-    // Targets: quartz 464, diamond 1333 cm-1 (median of the RRUFF quartz / diamond spectra in Raman.golden:
-    // 464.1 and 1332.4), the same as the PC version.
-    const M = f(869 / f(cal2 - cal));
+    // Targets: quartz 464, diamond 1332.5 cm-1 (median of the RRUFF quartz / diamond spectra in Raman.golden:
+    // 464.1 and 1332.4), the same as the PC version. Diamond was 1333 before 17 Dec 2026; a stored 1333 is the old
+    // vanilla value (no correction) and is read as 1332.5.
+    const d = Math.abs(cal2 - 1333) < 0.001 ? 1332.5 : cal2;
+    const M = f(868.5 / f(d - cal));
     const C = f(464 - f(M * cal));
-    return { quartz: cal, diamond: cal2, M, C };
+    return { quartz: cal, diamond: d, M, C };
   }
   // Old-style values (NNNN.quartz / NNNN.diamond, calibrate.txt / calibrate2.txt) were measured with the old SPC
   // reader, which paired each amplitude with the frequency two points higher. Same conversion as the PC version:
   // subtract two Ahura data points (4.479 cm-1 at quartz, 3.412 at diamond); vanilla values stay vanilla.
-  const QUARTZ_TARGET = 464, DIAMOND_TARGET = 1333, OLD_SHIFT_QUARTZ = 4.479, OLD_SHIFT_DIAMOND = 3.412;
+  const QUARTZ_TARGET = 464, DIAMOND_TARGET = 1332.5, OLD_SHIFT_QUARTZ = 4.479, OLD_SHIFT_DIAMOND = 3.412;
   function convertOldQuartz(v) {
     if (Math.abs(v - 467) < 0.001 || Math.abs(v - 465) < 0.001 || Math.abs(v - QUARTZ_TARGET) < 0.001) return QUARTZ_TARGET;
     return v - OLD_SHIFT_QUARTZ;
   }
-  function convertOldDiamond(v) { return Math.abs(v - DIAMOND_TARGET) < 0.001 ? DIAMOND_TARGET : v - OLD_SHIFT_DIAMOND; }
+  function convertOldDiamond(v) { return Math.abs(v - DIAMOND_TARGET) < 0.001 || Math.abs(v - 1333) < 0.001 ? DIAMOND_TARGET : v - OLD_SHIFT_DIAMOND; }
 
   // ---------- Raman.golden / CrystalInfo.dat ----------
   // Parses the golden file straight from bytes (it is ~10 million lines; splitting it into strings
@@ -402,7 +406,7 @@ const RamanCore = (() => {
       highestPeakX: 0, highestPeakY: 0, highestPeakX2: 0, highestPeakY2: 0,
       GarnetPeaksX: new Float32Array(6), GarnetPeaksY: new Float32Array(6),
       PyropePeakX4: 0, PyropePeakY4: 0, GrossularPeakX5: 0, GrossularPeakY5: 0,
-      cal: calibrationFrom(464, 1333), // calibration applied to the open file
+      cal: calibrationFrom(464, 1332.5), // calibration applied to the open file
       bgRemoved: false, // Background has been run on the open spectrum (needed for the pyrope band fit)
       cumShift: 0,
       outputs: {},     // files the PC version would have written: name -> text
@@ -729,20 +733,60 @@ const RamanCore = (() => {
   }
 
   // Quartz / Diamond calibration: the raw (uncalibrated) peak position to store
-  function quartzCalibrationValue(S) { return f(f(S.highestPeakX - S.cal.C) / S.cal.M); }
-  function diamondCalibrationValue(S) { return f(f(S.highestPeakX2 - S.cal.C) / S.cal.M); }
+  // The band centre is fitted (Gaussian + straight background over +/-14 cm-1) instead of taking the highest data point:
+  // the points are 1.4-2.2 cm-1 apart, so the highest point can be off by up to about 1 cm-1. Same as the PC version.
+  function quartzCalibrationValue(S) { return f(f(fitCalibrationCentre(S, S.highestPeakX) - S.cal.C) / S.cal.M); }
+  function diamondCalibrationValue(S) { return f(f(fitCalibrationCentre(S, S.highestPeakX2) - S.cal.C) / S.cal.M); }
+  function fitCalibrationCentre(S, approx) {
+    const F = S.Frequency, A = S.Amplitude, n = S.countFrequencies;
+    let best = -1;
+    for (let j = 0; j < n; j++) if (Math.abs(F[j] - approx) <= 6 && (best < 0 || A[j] > A[best])) best = j;
+    if (best < 0) return approx;
+    const c0 = F[best], X = [], Yr = [];
+    for (let j = 0; j < n; j++) if (Math.abs(F[j] - c0) <= 14) { X.push(F[j]); Yr.push(A[j]); }
+    if (X.length < 8) return approx;
+    const ymin = Math.min(...Yr), ymax = Math.max(...Yr); if (!(ymax > ymin)) return approx;
+    const Y = Yr.map(v => (v - ymin) / (ymax - ymin)), xm = X.reduce((a, v) => a + v, 0) / X.length;
+    const res = q => X.map((x, i) => { const u = (x - q[1]) / q[2]; return q[0] * Math.exp(-2.772588722239781 * u * u) + q[3] + q[4] * (x - xm) - Y[i]; });
+    const ss = r => r.reduce((a, v) => a + v * v, 0), m = 5;
+    let p = [1, c0, 9, 0, 0], r = res(p), c = ss(r), lam = 1e-3;
+    for (let it = 0; it < 200; it++) {
+      const J = [];
+      for (let k = 0; k < m; k++) { const h = 1e-6 * Math.max(1, Math.abs(p[k])), q = p.slice(); q[k] += h; const rq = res(q); J.push(rq.map((v, i) => (v - r[i]) / h)); }
+      const Am = [], g = [];
+      for (let a = 0; a < m; a++) {
+        let t = 0; for (let i = 0; i < X.length; i++) t += J[a][i] * r[i]; g.push(t);
+        Am.push([]); for (let b = 0; b < m; b++) { let u = 0; for (let i = 0; i < X.length; i++) u += J[a][i] * J[b][i]; Am[a].push(u); }
+      }
+      let step = 0;
+      for (;;) {
+        const Mx = Am.map((row, a) => row.map((v, b) => v + (a === b ? lam * (v + 1e-12) : 0)).concat([-g[a]]));
+        const dp = solveLinear(Mx, m); if (!dp) break;
+        const q = p.map((v, k) => v + dp[k]); step = Math.max(...dp.map(Math.abs));
+        const rq = res(q), cq = ss(rq);
+        if (cq < c) { p = q; r = rq; c = cq; lam = Math.max(lam / 3, 1e-9); break; }
+        lam *= 4; if (lam > 1e8) { step = 0; break; }
+      }
+      if (step < 1e-7) break;
+    }
+    if (!(p[0] > 0) || p[2] < 2 || p[2] > 40 || Math.abs(p[1] - c0) > 5) return approx;   // fit failed: keep the old way
+    return p[1];
+  }
 
   // Garnet composition notes, the same formulas as the PC version:
   //  % Pyrope (Almandine / Spessartine / Pyrope match) = (band top x 0.044 - 27.644) x 100, where the band top is the
   //    highest point between 618 and 650 cm-1 of the background-removed spectrum, refined between data points with a
   //    parabola through it and its two neighbours.
-  //  % Grossular (Grossular / Andradite match) = (GarnetPeaksX[4] x 0.0304 - 15.695) x 100; above 50 % the strongest
-  //    point between 535 and 550 cm-1 of the matched (resampled) spectrum is used instead.
-  function pyropeBandTop(S) {
+  //  % Grossular (Grossular / Andradite match) = (band top x 0.0304 - 15.695) x 100, band top fitted between 510 and
+  //    556 cm-1 of the background-removed spectrum (see below).
+  function pyropeBandTop(S) { return bandTop(S, 618, 650); }
+  // Top of the strongest band between lo and hi cm-1 of the background-removed spectrum, refined with a parabola.
+  // peakOnly: consider only local maxima (so a neighbouring band's flank at the window edge is not taken).
+  function bandTop(S, lo, hi, peakOnly) {
     if (!S.bgRemoved) return null;
     const F = S.Frequency, A = S.Amplitude, n = S.countFrequencies;
     let best = -1;
-    for (let j = 1; j < n - 1; j++) if (F[j] >= 618 && F[j] <= 650 && (best < 0 || A[j] > A[best])) best = j;
+    for (let j = 1; j < n - 1; j++) if (F[j] >= lo && F[j] <= hi && (!peakOnly || (A[j] >= A[j - 1] && A[j] >= A[j + 1])) && (best < 0 || A[j] > A[best])) best = j;
     if (best < 1) return null;
     const x0 = F[best - 1], x1 = F[best], x2 = F[best + 1], y0 = A[best - 1], y1 = A[best], y2 = A[best + 1];
     if (y1 < y0 || y1 < y2) return x1;                       // highest point at the window edge: use it as it is
@@ -751,6 +795,149 @@ const RamanCore = (() => {
     const num = (x1 - x0) * (x1 - x0) * (y1 - y2) - (x1 - x2) * (x1 - x2) * (y1 - y0);
     return Math.min(x2, Math.max(x0, x1 - 0.5 * num / den));
   }
+  // Full width at half height of the band whose top is at x0, above a straight baseline from x0-25 to x0+25 cm-1.
+  function bandWidth(S, x0) {
+    const F = S.Frequency, A = S.Amplitude, n = S.countFrequencies;
+    let L = -1, R = -1;
+    for (let j = 0; j < n; j++) { if (L < 0 && F[j] >= x0 - 25) L = j; if (F[j] <= x0 + 25) R = j; }
+    if (L < 0 || R - L < 4) return null;
+    const m = R - L + 1, y = new Array(m); let k = 0;
+    for (let i = 0; i < m; i++) {
+      y[i] = A[L + i] - (A[L] + (A[R] - A[L]) * (F[L + i] - F[L]) / (F[R] - F[L]));
+      if (y[i] > y[k]) k = i;
+    }
+    const h = y[k] / 2; if (!(h > 0)) return null;
+    let l = k; while (l > 0 && y[l] > h) l--;
+    let r = k; while (r < m - 1 && y[r] > h) r++;
+    if (y[l] > h || y[r] > h) return null;
+    const xl = F[L + l] + (h - y[l]) / (y[l + 1] - y[l]) * (F[L + l + 1] - F[L + l]);
+    const xr = F[L + r - 1] + (y[r - 1] - h) / (y[r - 1] - y[r]) * (F[L + r] - F[L + r - 1]);
+    return xr - xl;
+  }
+  // Instrument line width (FWHM) of the Ahura: diamond band 8.9 cm-1 on Scan038 less diamond's own ~1.7 cm-1.
+  const AHURA_LINE_WIDTH = 8.8;
+  // Least-squares fit (Levenberg-Marquardt) of two Gaussians plus a constant to 462-528 cm-1 of the background-removed
+  // spectrum. Returns { va, wa, vb }: centre and FWHM of the ~507 band and centre of the ~478-490 band, or null.
+  function fitPlagioclaseBands(S) {
+    if (!S.bgRemoved) return null;
+    const X = [], Y = [];
+    for (let j = 0; j < S.countFrequencies; j++) if (S.Frequency[j] >= 462 && S.Frequency[j] <= 528) { X.push(S.Frequency[j]); Y.push(S.Amplitude[j]); }
+    if (X.length < 12) return null;
+    const ymax = Math.max(...Y); if (!(ymax > 0)) return null;
+    for (let i = 0; i < Y.length; i++) Y[i] /= ymax;
+    const lo = [0, 498, 4, 0, 466, 4, -0.5], hi = [3, 518, 40, 3, 496, 40, 0.5];
+    let best = null, bestCost = Infinity;
+    for (const c2 of [478, 484, 489]) {
+      const p = [1, 507, 14, 0.5, c2, 14, 0], cost = fitTwoGaussians(X, Y, p, lo, hi);
+      if (cost < bestCost) { bestCost = cost; best = p; }
+    }
+    if (!best || !(best[0] > 0.05 && best[3] > 0.01)) return null;
+    return { va: best[1], wa: best[2], vb: best[4] };
+  }
+  function twoGaussResiduals(X, Y, p) {
+    const g4 = 2.772588722239781, r = new Array(X.length);
+    for (let i = 0; i < X.length; i++) {
+      const u = (X[i] - p[1]) / p[2], w = (X[i] - p[4]) / p[5];
+      r[i] = p[0] * Math.exp(-g4 * u * u) + p[3] * Math.exp(-g4 * w * w) + p[6] - Y[i];
+    }
+    return r;
+  }
+  function fitTwoGaussians(X, Y, p, lo, hi) {
+    const m = p.length, n = X.length, ss = r => r.reduce((a, v) => a + v * v, 0);
+    for (let k = 0; k < m; k++) p[k] = Math.min(hi[k], Math.max(lo[k], p[k]));
+    let r = twoGaussResiduals(X, Y, p), c = ss(r), lam = 1e-3;
+    for (let it = 0; it < 200; it++) {
+      const J = [];
+      for (let k = 0; k < m; k++) {
+        const h = 1e-6 * Math.max(1, Math.abs(p[k])), q = p.slice(); q[k] += h;
+        const rq = twoGaussResiduals(X, Y, q); J.push(rq.map((v, i) => (v - r[i]) / h));
+      }
+      const A = [], g = [];
+      for (let a = 0; a < m; a++) {
+        let gs = 0; for (let i = 0; i < n; i++) gs += J[a][i] * r[i]; g.push(gs);
+        A.push([]); for (let b = 0; b < m; b++) { let s = 0; for (let i = 0; i < n; i++) s += J[a][i] * J[b][i]; A[a].push(s); }
+      }
+      let maxStep;
+      for (;;) {
+        const M = A.map((row, a) => row.map((v, b) => v + (a === b ? lam * (v + 1e-12) : 0)).concat([-g[a]]));
+        const dp = solveLinear(M, m); if (!dp) return c;
+        const q = p.map((v, k) => Math.min(hi[k], Math.max(lo[k], v + dp[k])));
+        maxStep = Math.max(...dp.map(Math.abs));
+        const rq = twoGaussResiduals(X, Y, q), cq = ss(rq);
+        if (cq < c) { for (let k = 0; k < m; k++) p[k] = q[k]; r = rq; c = cq; lam = Math.max(lam / 3, 1e-9); break; }
+        lam *= 4; if (lam > 1e8) return c;
+      }
+      if (maxStep < 1e-6) break;
+    }
+    return c;
+  }
+  function solveLinear(M, m) {           // Gaussian elimination with partial pivoting, m x (m+1)
+    for (let col = 0; col < m; col++) {
+      let piv = col;
+      for (let r = col + 1; r < m; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+      if (Math.abs(M[piv][col]) < 1e-15) return null;
+      [M[col], M[piv]] = [M[piv], M[col]];
+      for (let r = col + 1; r < m; r++) { const f = M[r][col] / M[col][col]; for (let k = col; k <= m; k++) M[r][k] -= f * M[col][k]; }
+    }
+    const x = new Array(m);
+    for (let r = m - 1; r >= 0; r--) { let s = M[r][m]; for (let k = r + 1; k < m; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
+    return x;
+  }
+  // Olivine: % forsterite from the upper doublet band (Breitenfeld et al. 2018): -0.179625 x^2 + 310.077 x - 133717.
+  // Plagioclase (Bersani et al. 2018): dab = va(~507) - vb(~478); dab < 27: An = -3.20 dab + 147.8, else An = 4.26 Ga - 31.9,
+  // Ga = fitted width of va less the instrument width. Fo equation fitted on Fo > 50 only.
+  function olivinePlagEstimate(S, mineralName) {
+    if (/Forsterite|Fayalite|Olivine/i.test(mineralName)) {
+      if (!S.bgRemoved) return { kind: 'olivine', text: 'Calculated forsterite: run Background first' };
+      const x = bandTop(S, 834, 862);
+      if (x == null) return { kind: 'olivine', text: 'Calculated forsterite: no band found between 834 and 862 cm⁻¹' };
+      // The equation was fitted only to olivines above Fo 50 (band above ~846.4 cm-1).
+      if (x < 846.4) return { kind: 'olivine', text: 'Iron-rich olivine, below Fo 50 (band at ' + x.toFixed(1) + ' cm⁻¹): outside the forsterite calibration' };
+      const fo = Math.min(100, Math.max(0, -0.179625 * x * x + 310.077 * x - 133717));
+      return { kind: 'olivine', text: Math.round(fo) + '% calculated forsterite (Fo, band at ' + x.toFixed(1) + ' cm⁻¹)' };
+    }
+    // Carbonates (not rhodochrosite): Mg# = Mg/(Ca+Mg+Fe+Mn) from the L band (~280-331 cm-1); line fitted to Kim et al. 2021 Table 1.
+    if (/Calcite|Dolomite|Ankerite|Magnesite|Siderite/i.test(mineralName)) {
+      if (!S.bgRemoved) return { kind: 'carbonate', text: 'Calculated Mg#: run Background first' };
+      const L = bandTop(S, 272, 338, true);
+      if (L == null) return { kind: 'carbonate', text: 'Calculated Mg#: no band found between 272 and 338 cm⁻¹' };
+      const mg = Math.min(1, Math.max(0, 0.01990 * L - 5.5483));
+      const what = /Calcite/i.test(mineralName) ? 'about ' + Math.round(100 * mg) + ' mol% MgCO₃ in the calcite'
+        : /Dolomite|Ankerite/i.test(mineralName) ? 'ideal dolomite is 0.50; lower means Fe/Mn in place of Mg (toward ankerite)'
+        : 'about ' + Math.round(100 * mg) + '% magnesite, rest mostly siderite (FeCO₃)';
+      return { kind: 'carbonate', text: 'Mg# ' + mg.toFixed(2) + ' calculated, ± about 0.08 (' + what + '; band at ' + L.toFixed(1) + ' cm⁻¹)' };
+    }
+    if (/Albite|Oligoclase|Andesine|Labradorite|Bytownite|Anorthite|Plagioclase/i.test(mineralName)) {
+      if (!S.bgRemoved) return { kind: 'plagioclase', text: 'Calculated plagioclase: run Background first' };
+      // Two-band fit: at the Ahura's resolution the ~485 band of calcic plagioclase is only a shoulder of the 507 band.
+      const fit = fitPlagioclaseBands(S);
+      if (!fit) return { kind: 'plagioclase', text: 'Calculated plagioclase: bands near 478 and 507 cm⁻¹ could not be fitted' };
+      const va = fit.va, vb = fit.vb, dab = va - vb; let an;
+      if (dab < 27) an = -3.20 * dab + 147.8;                                   // Bersani eq. 3 (An-rich)
+      else {
+        const gs = S.isSpc ? AHURA_LINE_WIDTH : 0;                              // Bersani eq. 2: remove instrument width
+        an = 4.26 * Math.sqrt(Math.max(fit.wa * fit.wa - gs * gs, 0)) - 31.9;   // Bersani eq. 4 (An < 60)
+      }
+      an = Math.min(100, Math.max(0, an));
+      return { kind: 'plagioclase', text: 'An ' + Math.round(an) + ' calculated plagioclase (Ab ' + Math.round(100 - an) + '; bands at ' + vb.toFixed(1) + ' and ' + va.toFixed(1) + ' cm⁻¹, ± about 7)' };
+    }
+    return null;
+  }
+  // Refined tops of all local maxima between lo and hi reaching minFrac of the highest, strongest first.
+  function bandTopsInWindow(S, lo, hi, minFrac) {
+    const F = S.Frequency, A = S.Amplitude, n = S.countFrequencies, found = [];
+    for (let j = 1; j < n - 1; j++)
+      if (F[j] >= lo && F[j] <= hi && A[j] >= A[j - 1] && A[j] >= A[j + 1]) found.push(j);
+    if (!found.length) return [];
+    const ymax = Math.max(...found.map(j => A[j]));
+    return found.filter(j => A[j] >= minFrac * ymax).sort((p, q) => A[q] - A[p]).map(j => {
+      const x0 = F[j - 1], x1 = F[j], x2 = F[j + 1], y0 = A[j - 1], y1 = A[j], y2 = A[j + 1];
+      const den = (x1 - x0) * (y1 - y2) - (x1 - x2) * (y1 - y0);
+      if (den === 0) return x1;
+      const num = (x1 - x0) * (x1 - x0) * (y1 - y2) - (x1 - x2) * (x1 - x2) * (y1 - y0);
+      return Math.min(x2, Math.max(x0, x1 - 0.5 * num / den));
+    });
+  }
   function compositionEstimate(S, mineralName) {
     if (/Almandine|Spessart|Pyrope/i.test(mineralName)) {
       const top = pyropeBandTop(S);
@@ -758,16 +945,26 @@ const RamanCore = (() => {
       return { kind: 'pyrope', text: Math.round(100 * (0.044 * top - 27.644)) + '% calculated Pyrope (band top at ' + top.toFixed(1) + ' cm⁻¹)' };
     }
     if (/Grossular|Andradite/i.test(mineralName)) {
-      if (!S.GarnetPeaksX[4]) return { kind: 'grossular', text: 'Calculated Grossular: no peak found between 510 and 560 cm⁻¹' };
-      let g = 100 * (0.0304 * S.GarnetPeaksX[4] - 15.695);
-      if (g > 50 && S.newAmp) {
-        let px = 535, py = 0;
-        for (let k = 535; k < 551; k++) if (S.newAmp[k - LOWER] > py) { py = S.newAmp[k - LOWER]; px = k; }
-        g = 100 * (0.0304 * px - 15.695);
+      // Fitted top of the A1g band 510-556 cm-1 (andradite 515.7, grossular 547.4; Bersani et al. 2009). A second grossular
+      // band near 522-525 can be stronger in some orientations; then the candidate agreeing best with the ~820 band
+      // (812-832: andradite 815.7, grossular 825) is used.
+      if (!S.bgRemoved) return { kind: 'grossular', text: 'Calculated Grossular: run Background first' };
+      const cands = bandTopsInWindow(S, 510, 556, 0.25);
+      if (!cands.length) return { kind: 'grossular', text: 'Calculated Grossular: no band found between 510 and 556 cm⁻¹' };
+      let t530 = cands[0];
+      if (cands.length > 1) {
+        const t820 = bandTop(S, 812, 832, true);
+        if (t820 != null) {
+          const g820 = (t820 - 815.7) / (825 - 815.7); let best = Infinity;
+          for (const c of cands) { const d = Math.abs((0.0304 * c - 15.695) - g820); if (d < best) { best = d; t530 = c; } }
+        }
       }
-      return { kind: 'grossular', text: Math.round(g) + '% calculated Grossular' };
+      const g = 100 * (0.0304 * t530 - 15.695);
+      let text = Math.round(g) + '% calculated Grossular (band top at ' + t530.toFixed(1) + ' cm⁻¹)';
+      if (g > 105) text += '; over 100% suggests some pyrope/almandine/spessartine in it';
+      return { kind: 'grossular', text };
     }
-    return null;
+    return olivinePlagEstimate(S, mineralName);
   }
   function calcic(S) {
     return f(S.GarnetPeaksY[5] / S.GarnetPeaksY[1]) > 2.1
@@ -925,8 +1122,8 @@ async function searchSerial(el) {
   if (near.length === 1) return chooseInstrument(near[0]);
   el.value = active;
   const pick = await dialog('Serial number "' + q + '" is not on this phone.' + (near.length ? '\n\nSimilar: ' + near.slice(0, 12).join(', ') : '') +
-    '\n\nImport its calibration files on the Files tab, or add it now with vanilla values (464 / 1333) to calibrate here.', 'Serial number', ['Cancel', 'Add ' + q]);
-  if (pick !== 'Cancel') { insts[q] = { quartz: 464, diamond: 1333 }; saveInsts(); await chooseInstrument(q); showCal(); }
+    '\n\nImport its calibration files on the Files tab, or add it now with vanilla values (464 / 1332.5) to calibrate here.', 'Serial number', ['Cancel', 'Add ' + q]);
+  if (pick !== 'Cancel') { insts[q] = { quartz: 464, diamond: 1332.5 }; saveInsts(); await chooseInstrument(q); showCal(); }
 }
 for (const id of ['instSel', 'instSel2']) {
   $(id).addEventListener('change', e => run(() => searchSerial(e.target)));
@@ -934,7 +1131,7 @@ for (const id of ['instSel', 'instSel2']) {
 }
 $('btnAddInst').onclick = () => run(async () => {
   const n = $('newInst').value.trim(); if (!n) { $('newInst').focus(); return; }
-  if (!insts[n]) insts[n] = { quartz: 464, diamond: 1333 };
+  if (!insts[n]) insts[n] = { quartz: 464, diamond: 1332.5 };
   $('newInst').value = ''; await chooseInstrument(n); saveInsts(); showCal();
 });
 $('btnDelInst').onclick = () => run(async () => {
@@ -942,10 +1139,56 @@ $('btnDelInst').onclick = () => run(async () => {
   if (await dialog('Delete instrument ' + active + ' and its calibration from this phone?', 'Delete instrument', ['Cancel', 'Delete']) !== 'Delete') return;
   delete insts[active]; active = Object.keys(insts)[0]; saveInsts(); showCal();
 });
+// ---------- zip (store on write; store or deflate on read) for sharing calibration files ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(entries) {               // entries: [{ name, text }]
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const e of entries) {
+    const name = enc.encode(e.name), data = enc.encode(e.text), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(8, 0, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(lh.buffer), name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
+    ch.setUint32(42, off, true);
+    central.push(new Uint8Array(ch.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((a, p) => a + p.length, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+async function readZip(file) {             // returns File objects for the entries (folders inside the zip ignored)
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error(file.name + ' is not a zip file');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), dec = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (name.endsWith('/')) continue;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = buf.subarray(start, start + csize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8 && typeof DecompressionStream === 'function')
+      data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else continue;
+    out.push(new File([data], name.split('/').pop()));
+  }
+  return out;
+}
+
 $('btnImportCal').onclick = () => run(async () => {
   const input = $('calInput'); input.value = '';
-  const files = await new Promise(res => { input.onchange = () => res([...input.files]); input.click(); });
-  if (!files.length) return;
+  const picked = await new Promise(res => { input.onchange = () => res([...input.files]); input.click(); });
+  if (!picked.length) return;
+  const files = [];
+  for (const f of picked) if (/\.zip$/i.test(f.name)) files.push(...await readZip(f)); else files.push(f);
   // Same priority as the PC version: new-style NNNN.cal / NNNN.cal2 (and cal.txt / cal2.txt) first; old-style
   // NNNN.quartz / NNNN.diamond (and calibrate.txt / calibrate2.txt) only where no new-style value is given, converted.
   const found = {}, skipped = [];
@@ -969,15 +1212,51 @@ $('btnImportCal').onclick = () => run(async () => {
     e.diamond = e.diamondNew != null ? e.diamondNew : e.diamondOld != null ? R.convertOldDiamond(e.diamondOld) : null;
   }
   const names = Object.keys(found).filter(n => found[n].quartz != null || found[n].diamond != null);
-  for (const n of names) insts[n] = { quartz: found[n].quartz ?? (insts[n] ? insts[n].quartz : 464), diamond: found[n].diamond ?? (insts[n] ? insts[n].diamond : 1333) };
+  for (const n of names) insts[n] = { quartz: found[n].quartz ?? (insts[n] ? insts[n].quartz : 464), diamond: found[n].diamond ?? (insts[n] ? insts[n].diamond : 1332.5) };
   const half = names.filter(n => found[n].quartz == null || found[n].diamond == null);
-  saveInsts();
+  saveInsts(); $('allInsts').hidden = true;
   if (names.length) await chooseInstrument(names.includes(active) ? active : names[0]);
   showCal();
   await dialog('Imported ' + names.length + ' instrument' + (names.length === 1 ? '' : 's') + (names.length ? ': ' + names.join(', ') : '') + '.' +
     (half.length ? '\n\nOnly one of the two files was found for: ' + half.join(', ') + ' (the other value was kept or set to vanilla).' : '') +
     (skipped.length ? '\n\nNot calibration files, skipped: ' + skipped.join(', ') : ''));
 });
+// RRUFF chemistry marks: _..._ = subscript, ^...^ = superscript (e.g. Fe^3+^_2_). Built as DOM nodes, so the
+// database text is never interpreted as HTML.
+function setChemistry(el, raw) {
+  el.textContent = '';
+  if (!raw) { el.textContent = '—'; return; }
+  const re = /([_^])([^_^]+)\1/g; let last = 0, m;
+  while ((m = re.exec(raw))) {
+    if (m.index > last) el.append(raw.slice(last, m.index));
+    const t = document.createElement(m[1] === '^' ? 'sup' : 'sub'); t.textContent = m[2]; el.append(t);
+    last = re.lastIndex;
+  }
+  if (last < raw.length) el.append(raw.slice(last));
+}
+$('btnExportAll').onclick = () => run(async () => {
+  // Every instrument as NNNN.cal / .cal2 (new style) plus NNNN.quartz / .diamond (old style, for older PC versions).
+  const names = Object.keys(insts).filter(n => n !== 'calibrate').sort();
+  if (!names.length) return dialog('No instruments to export.');
+  const entries = [];
+  for (const n of names) {
+    const q = insts[n].quartz, d = insts[n].diamond;
+    entries.push({ name: n + '.cal', text: R.fstr(Math.fround(q)) }, { name: n + '.cal2', text: R.fstr(Math.fround(d)) },
+      { name: n + '.quartz', text: R.fstr(Math.fround(q + R.OLD_SHIFT_QUARTZ)) }, { name: n + '.diamond', text: R.fstr(Math.fround(d + R.OLD_SHIFT_DIAMOND)) });
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  await saveFile('calibrations-' + day + '.zip', makeZip(entries), 'application/zip');
+});
+$('btnShowAll').onclick = () => {
+  const box = $('allInsts');
+  if (!box.hidden) { box.hidden = true; return; }
+  const names = Object.keys(insts).sort();
+  box.innerHTML = '<table style="border-collapse:collapse;width:100%"><thead><tr><th style="text-align:left">Serial</th><th style="text-align:right">.cal (quartz)</th><th style="text-align:right">.cal2 (diamond)</th></tr></thead><tbody>' +
+    names.map(n => '<tr' + (n === active ? ' style="font-weight:600"' : '') + '><td>' + n.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;') + '</td><td style="text-align:right">' +
+      R.fstr(Math.fround(insts[n].quartz)) + '</td><td style="text-align:right">' + R.fstr(Math.fround(insts[n].diamond)) + '</td></tr>').join('') +
+    '</tbody></table><p class="muted" style="margin:6px 0 0">' + names.length + ' instrument' + (names.length === 1 ? '' : 's') + '; the selected one is in bold.</p>';
+  box.hidden = false;
+};
 $('btnSaveCal').onclick = () => run(async () => {
   // New-style files, plus old-style ones so the PC's Switch Serial Number of Ahura can pick this instrument.
   await saveFile(active + '.cal', R.fstr(Math.fround(calib.quartz)), 'text/plain');
@@ -1136,7 +1415,7 @@ function selectItem(i) {
   view = null; cursorX = null;
   $('mineralInfo').hidden = false;
   $('mineralName').textContent = DB.names[items[i].mineral].split('\t').join('  ');
-  $('locale').textContent = info.place || '—'; $('chem').textContent = info.chemistry || '—';
+  $('locale').textContent = info.place || '—'; setChemistry($('chem'), info.chemistry);
   $('extra').textContent = (info.extra || '').replace(/\t+/g, '  '); $('extra').hidden = $('extraT').hidden = !info.extra;
   const est = R.compositionEstimate(S, DB.names[items[i].mineral].split('\t')[0]);
   $('prp').hidden = $('prpT').hidden = !est;
@@ -1209,7 +1488,7 @@ $('btnCrystal').onclick = () => run(async () => {
 // calibration
 $('btnQuartz').onclick = () => run(async () => { setCal(R.quartzCalibrationValue(S), calib.diamond); await dialog('Quartz peak for ' + active + ' saved as ' + R.fstr(Math.fround(calib.quartz)) + '. It applies to the next SPC scan you open.'); });
 $('btnDiamond').onclick = () => run(async () => { setCal(calib.quartz, R.diamondCalibrationValue(S)); await dialog('Diamond peak for ' + active + ' saved as ' + R.fstr(Math.fround(calib.diamond)) + '. It applies to the next SPC scan you open.'); });
-$('btnVanilla').onclick = () => run(async () => { setCal(464, 1333); await dialog('Instrument ' + active + ' reset to quartz 464.0 and diamond 1333.0 (no correction).'); });
+$('btnVanilla').onclick = () => run(async () => { setCal(464, 1332.5); await dialog('Instrument ' + active + ' reset to quartz 464.0 and diamond 1332.5 (no correction).'); });
 
 // ---------- saving files ----------
 let downloads = null;
@@ -1222,11 +1501,14 @@ async function saveFile(name, data, mime) {
   }
   const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
   const file = new File([blob], name, { type: mime });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  // Share sheet only on phones/tablets; on a desktop browser (e.g. Firefox on Windows) save straight to Downloads.
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  await new Promise(r => setTimeout(r, 400));   // browsers may drop several downloads started at the same instant
 }
 $('btnImg').onclick = () => run(async () => {
   const c = document.createElement('canvas'); c.width = 1600; c.height = 800;
