@@ -45,6 +45,7 @@ header .file{font-size:13px;color:#9fb4bf;overflow:hidden;text-overflow:ellipsis
 .readout{font-size:12.5px;color:#a9bcc6;min-height:19px;padding:2px 4px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .readout button{margin-left:auto}
 .actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 10px 4px}
+.actions.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 button,.btn{font:inherit;font-size:14px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button:disabled{opacity:.42;cursor:default}
@@ -129,6 +130,7 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
   </section>
   <nav class="actions" aria-label="Actions">
    <button class="primary" id="btnOpen"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Open</button>
+   <button id="btnFlash" hidden><svg viewBox="0 0 24 24"><path d="M5 10a10 10 0 0 1 14 0"/><path d="M8 13a6 6 0 0 1 8 0"/><circle cx="12" cy="17" r="1.5"/></svg>FlashAir</button>
    <button id="btnBg" disabled><svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-9 6-9s2 6 4 6 2-8 4-8 3 9 4 11"/><path d="M3 20h18"/></svg>Background</button>
    <button id="btnMatch" disabled><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>Match</button>
    <button id="btnImg" disabled><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15l3-4 3 3 2-2 3 3"/></svg>Save graph</button>
@@ -165,7 +167,7 @@ th{color:var(--mute);font-weight:600;font-size:12.5px}
   <section class="panel" id="tab-matches">
    <div id="mineralInfo" class="card info" hidden>
     <strong id="mineralName"></strong>
-    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Database chemistry</dt><dd id="chem">—</dd><dt id="prpT" hidden>Composition</dt><dd id="prp" hidden class="num"></dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
+    <dl style="margin:0"><dt>Database locale</dt><dd id="locale">—</dd><dt>Ideal chemistry</dt><dd id="chem">—</dd><dt id="prpT" hidden>Composition</dt><dd id="prp" hidden class="num"></dd><dt id="extraT" hidden>Properties</dt><dd id="extra" hidden style="white-space:pre-line"></dd></dl>
    </div>
    <div class="row" style="justify-content:space-between;margin:12px 0 8px">
     <span class="muted" id="matchCount">No matches yet.</span>
@@ -1019,6 +1021,10 @@ function dialog(msg, title = 'RamanAnalyzer', buttons = ['OK']) {
 }
 const busy = (t) => { $('busy').textContent = t || ''; $('busy').hidden = !t; };
 const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+// Inside the Android app (RamanAndroid), files go to the phone's Downloads/RamanAnalyzer folder through the app.
+const ANDROID = window.AndroidRaman || null;
+function b64FromBytes(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function bytesFromB64(b64) { const s = atob(b64), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8; }
 async function run(fn) { try { await fn(); } catch (e) { busy(); console.error(e); await dialog('An error occurred:\n\n' + (e && e.message || e), 'RamanAnalyzer – error'); } }
 
 // ---------- storage of the database (IndexedDB) ----------
@@ -1373,7 +1379,8 @@ $('specimen').addEventListener('input', () => { render(); });
 // ---------- UI state ----------
 function refresh() {
   const open = S.countFrequencies > 0;
-  $('fileName').textContent = open ? S.fileName + (S.isSpc ? ' · ' + S.instrument : '') : 'No spectrum open';
+  $('fileName').textContent = open ? S.fileName.replace(/\.spc$/i, '') + (S.isSpc ? ' · ' + S.instrument : '') : 'No spectrum open';   // SCAN001, not SCAN001.SPC
+  $('fileName').title = open ? S.fileName : '';
   $('btnBg').disabled = !open; $('btnMatch').disabled = !open; $('btnImg').disabled = !open;
   $('btnQuartz').disabled = !open; $('btnDiamond').disabled = !open;
   $('btnResort').disabled = !S.MineralMatch;
@@ -1448,6 +1455,18 @@ $('btnOpen').onclick = () => run(async () => {
   await openFromSaved();
   $('specimen').value = ''; busy(); refresh();
 });
+// Called by the Android app with a file it fetched (FlashAir card, or a file shared/opened from another app).
+window.ramanReceiveFile = (name, b64) => run(async () => {
+  busy('Reading ' + name + '…'); await paint();
+  const u8 = bytesFromB64(b64), spc = /\.spc$/i.test(name) || !/\.(txt|csv|fsv|rruff)$/i.test(name);
+  lastOpened = { name, spc, data: spc ? u8.buffer : new TextDecoder().decode(u8) };
+  await openFromSaved();
+  $('specimen').value = ''; busy(); refresh();
+});
+if (ANDROID) {
+  $('btnFlash').hidden = false; document.querySelector('.actions').classList.add('five');
+  $('btnFlash').onclick = () => { try { ANDROID.openFlashAir(String(active || 'NoSerial')); } catch (e) { dialog('FlashAir: ' + (e && e.message || e)); } };
+}
 $('btnBg').onclick = () => run(async () => { R.removeBackground(S, settings().halfWidth, $('czMode').checked); view = null; refresh(); if (selected >= 0) selectItem(selected); });
 function busyFlash(t) { busy(t); clearTimeout(busyFlash.t); busyFlash.t = setTimeout(() => busy(), 1800); }
 $('btnMatch').onclick = () => run(async () => {
@@ -1494,6 +1513,12 @@ $('btnVanilla').onclick = () => run(async () => { setCal(464, 1332.5); await dia
 let downloads = null;
 try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {}); } catch {}
 async function saveFile(name, data, mime) {
+  if (ANDROID) {
+    const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+    const where = ANDROID.saveFile(name, mime || 'application/octet-stream', b64FromBytes(new Uint8Array(blob.arrayBuffer ? await blob.arrayBuffer() : await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsArrayBuffer(blob); }))));
+    if (where && where.startsWith('Error')) throw new Error(where);
+    busyFlash('Saved to ' + where); return;
+  }
   if (downloads) {
     const allowed = /\.(png|jpe?g|txt|csv)$/i.test(name);
     try { await downloads.save({ filename: allowed ? name : name + '.txt', data }); return; }
@@ -1530,7 +1555,8 @@ $('btnImg').onclick = () => run(async () => {
   refresh();
 })();
 renderList(); refresh();
-try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
+try { if (ANDROID) ANDROID.pageReady(); } catch {}
+try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude && !ANDROID) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch {}
 }
 </script>
 </body>
